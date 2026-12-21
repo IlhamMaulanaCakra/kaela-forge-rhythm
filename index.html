@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#120d18" />
   <title>Kaela's Forge — Day &amp; Night Pure 16-Bit Pixel Rhythm Fan Game</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -21,7 +24,7 @@
       <button id="btn-workshop" class="px-btn hidden" title="Return to Workshop Hub">Workshop</button>
       <button id="btn-practice" class="px-btn active" title="Toggle Melatonin Visual Cue Rings & Timing Bar">Practice: ON</button>
       <button id="btn-onebtn" class="px-btn active" title="Toggle 1-Button (Space) vs 2-Button (Space+X)">1-Button (Space)</button>
-      <button id="btn-sprites" class="px-btn" title="Inspect all V4/V3 pure pixel sprite sheets & animations (V)">Sprites (V)</button>
+      <button id="btn-sprites" class="px-btn" title="Inspect all V3 pure pixel sprite sheets & animations (V)">Sprites (V)</button>
       <button id="btn-help" class="px-btn" title="How to Play">How to Play</button>
     </div>
   </header>
@@ -42,9 +45,9 @@
             <em>The Blacksmith's Apprentice</em> — all with <strong>one button</strong>!
           </p>
           <div class="pill-row">
-            <span class="pill"><b>A / D</b> Walk Workshop</span>
-            <span class="pill"><b>SPACE / Click</b> Tap (Mine • Torch • Clank • Cool)</span>
-            <span class="pill"><b>HOLD SPACE</b> Power Pickaxe Cleave / Burn Sword</span>
+            <span class="pill"><b>Walk</b> A / D or Tap Screen</span>
+            <span class="pill"><b>Tap</b> SPACE / Click / Touch</span>
+            <span class="pill"><b>Hold → Release</b> Power Cleave / Burn</span>
             <span class="pill"><b>V</b> Sprite Studio</span>
           </div>
           <button id="btn-enter-workshop" class="px-btn primary" disabled>LOADING...</button>
@@ -58,7 +61,11 @@
           <h2 id="pause-title">STAGE PAUSED</h2>
           <div class="pause-row">
             <label for="offset-slider">Audio Offset:</label>
-            <input id="offset-slider" type="range" min="-120" max="120" step="5" value="0" />
+            <div class="offset-controls">
+              <button id="offset-minus" class="px-btn offset-step" type="button" aria-label="Decrease audio offset">-5</button>
+              <input id="offset-slider" type="range" min="-120" max="120" step="5" value="0" />
+              <button id="offset-plus" class="px-btn offset-step" type="button" aria-label="Increase audio offset">+5</button>
+            </div>
             <span id="offset-val">+0 ms</span>
           </div>
           <div class="btn-stack">
@@ -69,7 +76,7 @@
         </div>
       </div>
 
-      <!-- Results Overlay (positioned right so Kaela's animated ending shines on the left!) -->
+      <!-- Results Overlay (right on desktop landscape, lower deck on mobile portrait so Kaela's ending shines!) -->
       <div id="results-overlay" class="overlay results-side hidden">
         <div class="card compact">
           <div class="res-header">
@@ -94,6 +101,81 @@
         </div>
       </div>
     </div>
+
+    <!-- Mobile Portrait Handheld Control Deck (hidden on Desktop Landscape!) -->
+    <section id="mobile-deck" class="mobile-deck" aria-label="Mobile Touch Controls">
+      <!-- Workshop Hub Mobile Panel -->
+      <div id="mob-hub-panel" class="mob-panel">
+        <div class="mob-status-card">
+          <div class="mob-status-top">
+            <span id="mob-phase-pill" class="mob-badge day">☀ DAY 1 MORNING</span>
+            <span id="mob-coat-pill" class="mob-badge">COAT: OFF</span>
+            <span id="mob-swords-pill" class="mob-badge gold">0/4 SWORDS</span>
+          </div>
+          <div id="mob-goal-text" class="mob-goal-text">Goal: Grab Coat at Capstock → Exit Front Door!</div>
+          <div id="mob-dialogue-box" class="mob-dialogue-box">Tap anywhere in the workshop or use the controls below!</div>
+        </div>
+
+        <div class="mob-stations-grid" aria-label="Quick Walk to Station">
+          <button id="mob-st-bed" class="mob-station-btn" type="button" data-station="bed">Bed</button>
+          <button id="mob-st-capstock" class="mob-station-btn" type="button" data-station="capstock">Coat</button>
+          <button id="mob-st-door" class="mob-station-btn" type="button" data-station="door">Door</button>
+          <button id="mob-st-monitor" class="mob-station-btn" type="button" data-station="monitor">Order</button>
+          <button id="mob-st-galon" class="mob-station-btn" type="button" data-station="galon">Galon</button>
+          <button id="mob-st-anvil" class="mob-station-btn" type="button" data-station="anvil">Anvil</button>
+        </div>
+
+        <div class="mob-hub-controls">
+          <div class="mob-dpad-row">
+            <button id="mob-left" class="mob-btn mob-dir" type="button" aria-label="Walk Left">◀</button>
+            <button id="mob-right" class="mob-btn mob-dir" type="button" aria-label="Walk Right">▶</button>
+            <button id="mob-act" class="mob-btn mob-act" type="button">
+              <span id="mob-act-sub" class="mob-act-sub">WORKSHOP</span>
+              <span id="mob-act-main" class="mob-act-main">INTERACT</span>
+            </button>
+          </div>
+          <div class="mob-extras-row">
+            <button id="mob-quirk" class="mob-btn mob-mini" type="button">Emote</button>
+            <button id="mob-gauntlet" class="mob-btn mob-mini accent" type="button">4-Sword Gauntlet</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rhythm Stage (Mining & Forging) Mobile Panel -->
+      <div id="mob-rhythm-panel" class="mob-panel hidden">
+        <div class="mob-stage-hud">
+          <div class="mob-stage-info">
+            <div id="mob-stage-title" class="mob-stage-title">IRON CAVERN</div>
+            <div id="mob-stage-sub" class="mob-stage-sub">Coal: 0 • Iron: 0 • Gold: 0</div>
+          </div>
+          <div class="mob-stage-right">
+            <div class="mob-score-box">
+              <span id="mob-stage-combo" class="mob-combo hidden">0x</span>
+              <span id="mob-stage-score" class="mob-score">0 PTS</span>
+            </div>
+            <button id="mob-pause-btn" class="px-btn mob-pause-btn" type="button">PAUSE</button>
+          </div>
+        </div>
+
+        <div id="mob-cue-strip" class="mob-cue-strip">
+          <div id="mob-cue-text" class="mob-cue-text">TAP / HOLD ON THE BEAT!</div>
+          <div id="mob-hold-bar-wrap" class="mob-hold-bar-wrap hidden">
+            <div id="mob-hold-bar-fill" class="mob-hold-bar-fill"></div>
+          </div>
+        </div>
+
+        <div class="mob-pad-area">
+          <button id="mob-hit-btn" class="mob-pad primary" type="button">
+            <span id="mob-pad-main" class="mob-pad-main">TAP / HOLD</span>
+            <span id="mob-pad-sub" class="mob-pad-sub">Tap here or directly on the stage above</span>
+          </button>
+          <button id="mob-flip-btn" class="mob-pad flip hidden" type="button">
+            <span class="mob-pad-main">FLIP</span>
+            <span class="mob-pad-sub">Tongs Flip</span>
+          </button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Built-In Pixel Sprite & Animation Viewer Modal -->
@@ -101,7 +183,7 @@
     <div class="sv-shell">
       <div class="sv-header">
         <h3 id="sv-title">KAELA'S FORGE — PURE 16-BIT V3 RETRO PIXEL SPRITE STUDIO (307 FRAMES • 2025 REDEBUT)</h3>
-        <button id="sv-close" class="px-btn">Close (ESC)</button>
+        <button id="sv-close" class="px-btn">Close</button>
       </div>
       <div class="sv-body">
         <aside id="sv-anim-list" class="sv-sidebar"></aside>
@@ -125,7 +207,7 @@
               </select>
             </label>
             <label><input id="sv-grid" type="checkbox" /> Pixel Grid</label>
-            <span style="margin-left:auto; color: var(--muted);">Click any frame below to inspect</span>
+            <span class="sv-tip" style="margin-left:auto; color: var(--muted);">Tap any frame below to inspect</span>
           </div>
           <canvas id="sv-strip" width="660" height="82"></canvas>
         </section>
@@ -139,11 +221,11 @@
       <h2>HOW TO PLAY — DAY &amp; NIGHT LOOP</h2>
       <div class="help-grid">
         <div><b>1. Morning Workshop (Daytime):</b> Wake up from Bed (Coat OFF) to a sunlit window and today's <b>Sword Request</b>! Grab Kaela's long Coat from the <b>Capstock</b> (required outdoors!), then head out the unlocked <b>Front Door</b>. Visit the <b>Request Board / Pemaloe</b> anytime to switch Sword Commissions!</div>
-        <div><b>2. Daytime Cave Mining (1-Button, 126 BPM):</b> Kaela automatically tunnels rightward through the biome matching the requested sword! <b>Tap SPACE</b> on multi-hit beats to crack &amp; break blocks, <b>Tap SPACE</b> when the tunnel dims dark to slap a <b>Torch</b> on the wall, and <b>Hold → Release SPACE</b> to charge a heavy two-handed overhead pickaxe cleave through dense Ore Veins!</div>
-        <div><b>3. Nighttime Workshop:</b> Return home at Nightfall with your mined ores! The Front Door is now padlocked until morning, and the Forge roars bright orange. Step up to the <b>Anvil</b> to forge the requested sword (or press <b>G</b> anytime for the full 4-Sword Forge Gauntlet)!</div>
-        <div><b>4. Nighttime Forging (1-Button, 80 BPM):</b> Tap <b>SPACE</b> for Bellows Pump, Hammer Clanks, Tongs Blade Flip, and Water Quench; <b>Hold → Release SPACE</b> on the white-hot DING for Sword Burning!</div>
+        <div><b>2. Touch &amp; Mobile Portrait Controls:</b> Tap directly anywhere in the Workshop to walk &amp; interact (or drag your finger to walk), use the quick station pills or <b>◀ / ▶ + ACTION</b> deck, and tap/hold either the big bottom Rhythm Pad or directly on the stage during Mining &amp; Forging!</div>
+        <div><b>3. Daytime Cave Mining (1-Button, 126 BPM):</b> Kaela automatically tunnels rightward through the biome matching the requested sword! <b>Tap</b> on multi-hit beats to crack &amp; break blocks, <b>Tap</b> when the tunnel dims dark to slap a <b>Torch</b> on the wall, and <b>Hold → Release</b> to charge a heavy two-handed overhead pickaxe cleave through dense Ore Veins!</div>
+        <div><b>4. Nighttime Workshop &amp; Forging (1-Button, 80 BPM):</b> Return home at Nightfall with your mined ores! The Front Door is padlocked until morning, and the Forge roars bright orange. Step up to the <b>Anvil</b> to forge (Tap for Bellows Pump, Hammer Clanks, Tongs Blade Flip, and Water Quench; <b>Hold → Release</b> on the white-hot DING for Sword Burning)!</div>
         <div><b>5. Loop to Next Day:</b> Hang Kaela's Coat back up on the <b>Capstock</b> (she won't sleep in her coat!) and climb into the <b>Cozy Bed</b> to wake up the next sunlit morning to a fresh Sword Request!</div>
-        <div><b>Sprite Studio (V):</b> Press <b>V</b> anytime to inspect all 307 native 16-bit pixel frames frame-by-frame with adjustable playback speed and pixel grid!</div>
+        <div><b>Sprite Studio (V):</b> Open Sprites anytime to inspect all 307 native 16-bit pixel frames frame-by-frame with adjustable playback speed and pixel grid!</div>
       </div>
       <button id="help-close" class="px-btn primary">GOT IT!</button>
     </div>

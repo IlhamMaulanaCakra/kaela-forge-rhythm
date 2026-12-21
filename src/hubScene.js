@@ -165,6 +165,113 @@ export class HubScene {
     return null;
   }
 
+  getStationById(id) {
+    return STATIONS.find((s) => s.id === id) || null;
+  }
+
+  getGoalSummary() {
+    const isDay = this.app.timeOfDay === "day";
+    const req = SWORDS[this.app.activeRequestSwordId];
+    if (isDay) {
+      return this.app.wearingCoat
+        ? `Goal: Exit Front Door -> Mine ${req.biomeName}!`
+        : "Goal: Grab Coat at Capstock -> Exit Front Door!";
+    }
+    if (!this.app.forgedToday) {
+      return `Goal: Forge ${req.name} at the Anvil!`;
+    }
+    return this.app.wearingCoat
+      ? "Goal: Hang Coat on Capstock -> Sleep in Bed!"
+      : `Goal: Sleep in Bed for Day ${this.app.dayNumber + 1}!`;
+  }
+
+  getPrimaryActionMeta() {
+    if (this.state === "sleeping") {
+      return { sub: "COZY BED", main: "WAKE UP!", tone: "ready-gold" };
+    }
+    const st = this.getActiveStation();
+    if (!st) {
+      return { sub: "WORKSHOP", main: "EMOTE", tone: "" };
+    }
+    const isDay = this.app.timeOfDay === "day";
+    const req = SWORDS[this.app.activeRequestSwordId];
+    if (st.id === "bed") {
+      if (this.app.wearingCoat) return { sub: "COZY BED", main: "HANG COAT 1ST", tone: "" };
+      return { sub: "COZY BED", main: isDay ? "QUICK NAP" : `SLEEP TO DAY ${this.app.dayNumber + 1}`, tone: "ready-gold" };
+    }
+    if (st.id === "capstock") {
+      return { sub: "CAPSTOCK", main: this.app.wearingCoat ? "HANG COAT" : "WEAR COAT", tone: "ready-gold" };
+    }
+    if (st.id === "door") {
+      if (!isDay) return { sub: "FRONT DOOR", main: "LOCKED (NIGHT)", tone: "" };
+      if (!this.app.wearingCoat) return { sub: "FRONT DOOR", main: "NEED COAT!", tone: "" };
+      return { sub: "FRONT DOOR", main: "GO MINING!", tone: "ready-cyan" };
+    }
+    if (st.id === "monitor") {
+      return { sub: "REQUEST BOARD", main: "NEXT ORDER", tone: "ready-gold" };
+    }
+    if (st.id === "galon") {
+      return { sub: "GALON-CHAN", main: "GREET / PRAC", tone: "ready-cyan" };
+    }
+    if (st.id === "anvil") {
+      if (isDay && !this.app.minedToday) return { sub: "ANVIL & FORGE", main: "MINE 1ST", tone: "" };
+      return { sub: "ANVIL & FORGE", main: `FORGE ${req.name.split(" ")[0].toUpperCase()}!`, tone: "ready-gold" };
+    }
+    return { sub: st.label, main: "INTERACT", tone: "" };
+  }
+
+  triggerPrimaryAction() {
+    if (this.transitionActive) return;
+    if (this.state === "sleeping") {
+      this._wakeFromBed();
+      return;
+    }
+    if (["bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) {
+      return;
+    }
+    const station = this.getActiveStation();
+    if (station) this.interactWith(station);
+    else this.triggerQuirk();
+  }
+
+  triggerGauntlet() {
+    if (this.transitionActive) return;
+    if (this.state === "sleeping") {
+      this._wakeFromBed();
+      return;
+    }
+    if (this.state !== "idle" && this.state !== "walk" && this.state !== "quirk") return;
+    this.clickTargetX = null;
+    this.clickStation = null;
+    this.x = 236;
+    this.facing = 1;
+    this.state = "forge_prep";
+    this.stateTime = 0;
+    this.transitionTarget = "gauntlet";
+    this.app.audio.playHammerClank("perfect");
+    this.showBubble("Launching Full 4-Sword Forge Gauntlet!", 1.8);
+  }
+
+  goToStation(stationId) {
+    if (this.transitionActive) return;
+    if (this.state === "sleeping") {
+      this._wakeFromBed();
+      return;
+    }
+    if (["bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) {
+      return;
+    }
+    const st = this.getStationById(stationId);
+    if (!st) return;
+    if (Math.abs(this.x - st.x) < 20) {
+      this.interactWith(st);
+    } else {
+      this.clickTargetX = st.x;
+      this.clickStation = st;
+      this.particles.spawnRing(st.x, 134, "#ffe074", 10);
+    }
+  }
+
   handleKeyDown(e) {
     if (this.transitionActive) return;
 
@@ -175,14 +282,7 @@ export class HubScene {
       return;
     }
     if (code === "KeyG" && (this.state === "idle" || this.state === "walk")) {
-      // Quick shortcut to launch the Full 4-Sword Forge Gauntlet!
-      this.x = 236;
-      this.facing = 1;
-      this.state = "forge_prep";
-      this.stateTime = 0;
-      this.transitionTarget = "gauntlet";
-      this.app.audio.playHammerClank("perfect");
-      this.showBubble("Launching Full 4-Sword Forge Gauntlet!", 1.8);
+      this.triggerGauntlet();
       return;
     }
     if (code === "KeyQ" && (this.state === "idle" || this.state === "quirk")) {
@@ -205,9 +305,7 @@ export class HubScene {
     }
 
     if (code === "Space" || code === "KeyE" || code === "Enter") {
-      const station = this.getActiveStation();
-      if (station) this.interactWith(station);
-      else this.triggerQuirk();
+      this.triggerPrimaryAction();
     }
   }
 
@@ -224,12 +322,22 @@ export class HubScene {
 
     const clampedX = Math.max(28, Math.min(264, px));
     let targetStation = null;
-    for (const s of STATIONS) {
-      if (px >= s.minX && px <= s.maxX && py >= 34) {
-        targetStation = s;
-        break;
+    if (py >= 28) {
+      if (px <= 68) {
+        targetStation = STATIONS[0]; // Forgiving full left Bed zone
+      } else if (px >= 219) {
+        targetStation = STATIONS[5]; // Forgiving full right Anvil & Furnace zone
+      } else {
+        for (const s of STATIONS) {
+          if (px >= s.minX && px <= s.maxX) {
+            targetStation = s;
+            break;
+          }
+        }
       }
     }
+
+    this.particles.spawnRing(targetStation ? targetStation.x : clampedX, 134, targetStation ? "#84e8ff" : "#ffe074", 10);
 
     if (targetStation && Math.abs(this.x - targetStation.x) < 20) {
       this.interactWith(targetStation);
@@ -237,6 +345,15 @@ export class HubScene {
       this.clickTargetX = targetStation ? targetStation.x : clampedX;
       this.clickStation = targetStation;
     }
+  }
+
+  handlePointerDrag(px) {
+    if (this.transitionActive) return;
+    if (["sleeping", "bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) {
+      return;
+    }
+    this.clickTargetX = Math.max(28, Math.min(264, px));
+    this.clickStation = null;
   }
 
   _wakeFromBed() {
@@ -640,7 +757,9 @@ export class HubScene {
   renderUI(uiCtx) {
     if (this.transitionActive) return;
 
-    this.particles.renderTextsUI(uiCtx);
+    const compact = this.app.isCompactPortrait();
+    const verb = compact ? "TAP" : "SPACE";
+    this.particles.renderTextsUI(uiCtx, compact ? 1.32 : 1);
     const isDay = this.app.timeOfDay === "day";
     const req = SWORDS[this.app.activeRequestSwordId];
 
@@ -650,7 +769,7 @@ export class HubScene {
         this._drawPromptUI(
           uiCtx, 42 * 4, 72 * 4,
           this.sleepAdvancesDay ? `SLEEPING UNTIL DAY ${this.app.dayNumber + 1}...` : "POWER NAPPING...",
-          "SPACE  •  Wake Up!", "#e2c8ff"
+          `${verb}  •  Wake Up!`, "#e2c8ff", compact ? 1.28 : 1
         );
       } else {
         const st = this.getActiveStation();
@@ -662,13 +781,13 @@ export class HubScene {
               act = "Hang Coat on Capstock First!";
               accent = "#ff9b54";
             } else {
-              act = isDay ? "SPACE  •  Quick Nap" : `SPACE  •  Sleep to Day ${this.app.dayNumber + 1} Morning`;
+              act = isDay ? `${verb}  •  Quick Nap` : `${verb}  •  Sleep to Day ${this.app.dayNumber + 1} Morning`;
               accent = "#e2c8ff";
             }
           } else if (st.id === "capstock") {
             act = this.app.wearingCoat
-              ? "SPACE  •  Hang Coat Up"
-              : (isDay ? "SPACE  •  Wear Long Coat (For Caves!)" : "SPACE  •  Wear Long Coat");
+              ? `${verb}  •  Hang Coat Up`
+              : (isDay ? `${verb}  •  Wear Long Coat (For Caves!)` : `${verb}  •  Wear Long Coat`);
             accent = "#ff6b78";
           } else if (st.id === "door") {
             if (!isDay) {
@@ -678,25 +797,25 @@ export class HubScene {
               act = "Wear Coat at Capstock First!";
               accent = "#ff9b54";
             } else {
-              act = `SPACE  •  Explore ${req.biomeName}!`;
+              act = `${verb}  •  Explore ${req.biomeName}!`;
               accent = "#72f2ff";
             }
           } else if (st.id === "monitor") {
-            act = `SPACE  •  Switch Commission (${req.name})`;
+            act = `${verb}  •  Switch Commission (${req.name})`;
             accent = req.accent;
           } else if (st.id === "galon") {
-            act = `SPACE  •  Practice: ${this.app.settings.practiceMode ? "ON" : "OFF"} (Greet Galon)`;
+            act = `${verb}  •  Practice: ${this.app.settings.practiceMode ? "ON" : "OFF"} (Greet Galon)`;
             accent = "#7de8f5";
           } else if (st.id === "anvil") {
             if (isDay && !this.app.minedToday) {
-              act = "Mine Ores Outside First! (or [G] Gauntlet)";
+              act = compact ? "Mine Ores Outside First!" : "Mine Ores Outside First! (or [G] Gauntlet)";
               accent = "#ff9b54";
             } else {
-              act = `SPACE  •  Forge ${req.name}!`;
+              act = `${verb}  •  Forge ${req.name}!`;
               accent = "#ffe074";
             }
           }
-          this._drawPromptUI(uiCtx, st.x * 4, st.promptY * 4, st.label, act, accent);
+          this._drawPromptUI(uiCtx, st.x * 4, st.promptY * 4, st.label, act, accent, compact ? 1.28 : 1);
         }
       }
     }
@@ -706,8 +825,8 @@ export class HubScene {
       const alpha = Math.min(1, this.morningSlipTimer * 1.5);
       uiCtx.save();
       uiCtx.globalAlpha = alpha;
-      const bw = 540, bh = 74;
-      const bx = (1280 - bw) / 2, by = 70;
+      const bw = compact ? 660 : 540, bh = compact ? 88 : 74;
+      const bx = (1280 - bw) / 2, by = compact ? 22 : 70;
       this._roundRect(uiCtx, bx, by, bw, bh, 10);
       uiCtx.fillStyle = "rgba(22, 16, 30, 0.93)";
       uiCtx.fill();
@@ -716,17 +835,20 @@ export class HubScene {
       uiCtx.stroke();
 
       uiCtx.textAlign = "center";
-      uiCtx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = compact ? '800 16px "Segoe UI", system-ui, sans-serif' : '800 13px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = "#ffe074";
-      uiCtx.fillText(`DAY ${this.app.dayNumber} MORNING SWORD COMMISSION`, 640, by + 18);
-      uiCtx.font = '900 20px "Segoe UI", system-ui, sans-serif';
+      uiCtx.fillText(`DAY ${this.app.dayNumber} MORNING SWORD COMMISSION`, 640, by + (compact ? 22 : 18));
+      uiCtx.font = compact ? '900 24px "Segoe UI", system-ui, sans-serif' : '900 20px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = req.accent;
-      uiCtx.fillText(`${req.name.toUpperCase()}  ←  ${req.biomeName}`, 640, by + 42);
-      uiCtx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+      uiCtx.fillText(`${req.name.toUpperCase()}  ←  ${req.biomeName}`, 640, by + (compact ? 50 : 42));
+      uiCtx.font = compact ? '700 15px "Segoe UI", system-ui, sans-serif' : '600 13px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = "#efe2f5";
-      uiCtx.fillText(`Mine: ${req.oreNames.join(" • ")}  (Grab Coat at Capstock -> Exit Front Door!)`, 640, by + 62);
+      uiCtx.fillText(`Mine: ${req.oreNames.join(" • ")}  (Grab Coat -> Exit Door!)`, 640, by + (compact ? 74 : 62));
       uiCtx.restore();
     }
+
+    // On Mobile Portrait, the native crisp Mobile Deck renders the Phase/Goal/Dialogue & Controls directly below the stage!
+    if (compact) return;
 
     // 3. Crisp Dialogue Banner at Bottom
     if (this.bubbleTimer > 0) {
@@ -786,51 +908,41 @@ export class HubScene {
 
     uiCtx.font = '700 13px "Segoe UI", system-ui, sans-serif';
     uiCtx.fillStyle = "#fff5e2";
-    let stepText = "";
-    if (isDay) {
-      stepText = this.app.wearingCoat
-        ? `Goal: Exit Front Door -> Mine ${req.biomeName}!`
-        : "Goal: Grab Coat at Capstock -> Exit Front Door!";
-    } else if (!this.app.forgedToday) {
-      stepText = `Goal: Forge ${req.name} at the Anvil!`;
-    } else {
-      stepText = this.app.wearingCoat
-        ? "Goal: Hang Coat on Capstock -> Sleep in Bed!"
-        : `Goal: Sleep in Bed for Day ${this.app.dayNumber + 1}!`;
-    }
-    uiCtx.fillText(stepText, ox + 14, oy + 35);
+    uiCtx.fillText(this.getGoalSummary(), ox + 14, oy + 35);
     uiCtx.restore();
   }
 
-  _drawPromptUI(uiCtx, cx, y, title, action, accentColor) {
+  _drawPromptUI(uiCtx, cx, y, title, action, accentColor, scale = 1) {
     const bob = Math.sin(this.time * 4.5) * 4;
     const py = y + bob;
+    const f1 = Math.round(13 * scale);
+    const f2 = Math.round(15 * scale);
 
     uiCtx.save();
-    uiCtx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+    uiCtx.font = `800 ${f1}px "Segoe UI", system-ui, sans-serif`;
     const w1 = uiCtx.measureText(title).width;
-    uiCtx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+    uiCtx.font = `700 ${f2}px "Segoe UI", system-ui, sans-serif`;
     const w2 = uiCtx.measureText(action).width;
-    const w = Math.max(w1, w2) + 34;
-    const h = 50;
+    const w = Math.max(w1, w2) + Math.round(34 * scale);
+    const h = Math.round(50 * scale);
     const x = Math.max(16, Math.min(1264 - w, cx - w / 2));
 
     this._roundRect(uiCtx, x, py - h, w, h, 8);
     uiCtx.fillStyle = "rgba(20, 14, 28, 0.92)";
     uiCtx.fill();
-    uiCtx.lineWidth = 2.5;
+    uiCtx.lineWidth = Math.max(2.5, 2.5 * scale);
     uiCtx.strokeStyle = accentColor;
     uiCtx.stroke();
 
     uiCtx.textAlign = "center";
     uiCtx.textBaseline = "middle";
     const mid = x + w / 2;
-    uiCtx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+    uiCtx.font = `800 ${f1}px "Segoe UI", system-ui, sans-serif`;
     uiCtx.fillStyle = accentColor;
-    uiCtx.fillText(title, mid, py - h + 16);
-    uiCtx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+    uiCtx.fillText(title, mid, py - h + Math.round(16 * scale));
+    uiCtx.font = `700 ${f2}px "Segoe UI", system-ui, sans-serif`;
     uiCtx.fillStyle = "#ffffff";
-    uiCtx.fillText(action, mid, py - h + 35);
+    uiCtx.fillText(action, mid, py - h + Math.round(35 * scale));
     uiCtx.restore();
   }
 

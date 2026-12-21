@@ -178,12 +178,7 @@ export class ForgeScene {
   }
 
   handlePointerDown(px, py, button = 0) {
-    if (this.paused) return;
-    if (this.resultShown) {
-      this.app.audio.playUISelect(true);
-      this.returnToHub();
-      return;
-    }
+    if (this.paused || this.resultShown) return;
     if (button === 2 && !this.app.settings.oneButtonMode) this.onFlipPress();
     else this.onPrimaryPress();
   }
@@ -874,10 +869,78 @@ export class ForgeScene {
     return { base: "idle", sheet: `kaela_forge_idle_${sfx}`, frame: idleF };
   }
 
+  getMobileCueState() {
+    const sword = SWORDS[this.currentSwordId];
+    const oneBtn = this.app.settings.oneButtonMode;
+    const title =
+      this.requestedSwordId !== null
+        ? sword.name.toUpperCase()
+        : `SWORD ${this.currentSwordId + 1}/4 • ${sword.name.toUpperCase()}`;
+    const sub = this.requestedSwordId !== null ? "COMMISSION FORGE • 80 BPM" : `${sword.subtitle} • 80 BPM`;
+
+    let cueText = "TAP / HOLD ON THE BEAT!";
+    let cueTone = "";
+    let holdProgress = null;
+    let holding = false;
+
+    if (this.activeHoldNote && this.activeHoldNote.state === "holding") {
+      holding = true;
+      const n = this.activeHoldNote;
+      const dur = Math.max(0.1, n.endBeat - n.beat);
+      const prog = Math.max(0, Math.min(1, (this.songBeat - n.beat) / dur));
+      holdProgress = prog;
+      if (prog >= 0.84) {
+        cueText = "RELEASE NOW — WHITE HOT!";
+        cueTone = "cue-release";
+      } else {
+        cueText = "HOLDING — HEATING SWORD...";
+        cueTone = "cue-orange";
+      }
+    } else {
+      const cue = this._getApproachingCueNote();
+      if (cue && (this.app.settings.practiceMode || Boolean(cue.note.label))) {
+        const n = cue.note;
+        if (n.type === "hammer") {
+          cueText = "TAP — HAMMER CLANK!";
+          cueTone = "cue-gold";
+        } else if (n.type === "bellows") {
+          cueText = "TAP — PUMP BELLOWS!";
+          cueTone = "cue-orange";
+        } else if (n.type === "burn") {
+          cueText = "HOLD & RELEASE — BURN SWORD!";
+          cueTone = "cue-orange";
+        } else if (n.type === "flip") {
+          cueText = oneBtn ? "TAP — TONGS FLIP!" : "TAP [FLIP] — FLIP BLADE!";
+          cueTone = "cue-cyan";
+        } else if (n.type === "quench") {
+          cueText = "TAP — WATER QUENCH!";
+          cueTone = "cue-cyan";
+        }
+      } else if (this.songBeat < 6.5) {
+        cueText = "WARMING UP THE ANVIL...";
+        cueTone = "cue-gold";
+      }
+    }
+
+    return {
+      title,
+      sub,
+      score: this.score,
+      combo: this.combo,
+      cueText,
+      cueTone,
+      holdProgress,
+      holding,
+      padMain: holding ? "HOLDING — RELEASE ON DING!" : (oneBtn ? "CLANK / HOLD TO BURN" : "CLANK / BURN"),
+      padSub: oneBtn ? "Tap for Clank, Pump, Flip & Cool • Hold for Burn" : "Tap Clank/Pump/Cool • Hold Burn • Right pad Flips",
+    };
+  }
+
   // ==================== 1280x720 RAZOR-SHARP UI OVERLAY RENDERING ====================
 
   renderUI(uiCtx) {
-    this.particles.renderTextsUI(uiCtx);
+    const compact = this.app.isCompactPortrait();
+    this.particles.renderTextsUI(uiCtx, compact ? 1.32 : 1);
     if (this.resultShown) return;
 
     const cue = this._getApproachingCueNote();
@@ -889,30 +952,30 @@ export class ForgeScene {
       const n = this.activeHoldNote;
       const dur = Math.max(0.1, n.endBeat - n.beat);
       const prog = Math.max(0, Math.min(1.15, (this.songBeat - n.beat) / dur));
-      const bx = 76, by = 266, bw = 220, bh = 22;
+      const bx = compact ? 64 : 76, by = compact ? 256 : 266, bw = compact ? 280 : 220, bh = compact ? 28 : 22;
 
       uiCtx.save();
       this._roundRect(uiCtx, bx - 4, by - 4, bw + 8, bh + 8, 6);
       uiCtx.fillStyle = "rgba(18, 12, 26, 0.90)";
       uiCtx.fill();
       uiCtx.strokeStyle = prog >= 0.85 ? "#fffce0" : "#ff9b42";
-      uiCtx.lineWidth = 2.5;
+      uiCtx.lineWidth = 3;
       uiCtx.stroke();
 
       uiCtx.fillStyle = prog >= 0.86 ? "#fffce0" : prog >= 0.5 ? "#ffaa33" : "#e63c3c";
       uiCtx.fillRect(bx, by, Math.round(Math.min(1, prog) * bw), bh);
       uiCtx.strokeStyle = "#ffffff";
       uiCtx.lineWidth = 3;
-      uiCtx.strokeRect(bx + bw - 20, by - 2, 20, bh + 4);
+      uiCtx.strokeRect(bx + bw - 24, by - 2, 24, bh + 4);
 
-      uiCtx.font = '900 18px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = compact ? '900 24px "Segoe UI", system-ui, sans-serif' : '900 18px "Segoe UI", system-ui, sans-serif';
       uiCtx.textAlign = "center";
-      uiCtx.lineWidth = 4;
+      uiCtx.lineWidth = 5;
       uiCtx.strokeStyle = "#181122";
       const lbl = prog >= 0.84 ? "RELEASE NOW!" : "HOLD TO HEAT...";
-      uiCtx.strokeText(lbl, bx + bw / 2, by - 14);
+      uiCtx.strokeText(lbl, bx + bw / 2, by - 16);
       uiCtx.fillStyle = prog >= 0.84 ? "#fffce0" : "#ffd685";
-      uiCtx.fillText(lbl, bx + bw / 2, by - 14);
+      uiCtx.fillText(lbl, bx + bw / 2, by - 16);
       uiCtx.restore();
     }
 
@@ -921,15 +984,17 @@ export class ForgeScene {
       const { note, beatsUntil } = cue;
       const showRing = practice || Boolean(note.label);
       if (showRing) {
-        let tx = 160 * 4, ty = 122 * 4, col = "#ffe074", badge = "SPACE  •  CLANK";
+        const tapWord = compact ? "TAP" : "SPACE";
+        const holdWord = compact ? "HOLD" : "HOLD SPACE";
+        let tx = 160 * 4, ty = 122 * 4, col = "#ffe074", badge = `${tapWord}  •  CLANK`;
         if (note.type === "bellows") {
-          tx = 100 * 4; ty = 64 * 4; col = "#ff9b42"; badge = "SPACE  •  PUMP";
+          tx = 100 * 4; ty = 64 * 4; col = "#ff9b42"; badge = `${tapWord}  •  PUMP`;
         } else if (note.type === "burn") {
-          tx = 48 * 4; ty = 104 * 4; col = "#ff6854"; badge = "HOLD SPACE  •  BURN";
+          tx = 48 * 4; ty = 104 * 4; col = "#ff6854"; badge = `${holdWord}  •  BURN`;
         } else if (note.type === "flip") {
-          tx = 160 * 4; ty = 100 * 4; col = "#84e8ff"; badge = oneBtn ? "SPACE  •  FLIP!" : "X  •  FLIP!";
+          tx = 160 * 4; ty = 100 * 4; col = "#84e8ff"; badge = oneBtn ? `${tapWord}  •  FLIP!` : (compact ? "FLIP PAD!" : "X  •  FLIP!");
         } else if (note.type === "quench") {
-          tx = 270 * 4; ty = 110 * 4; col = "#84e8ff"; badge = "SPACE  •  COOL!";
+          tx = 270 * 4; ty = 110 * 4; col = "#84e8ff"; badge = `${tapWord}  •  COOL!`;
         }
 
         const norm = Math.max(0, beatsUntil / Math.max(0.5, note.cueBeats));
@@ -937,34 +1002,34 @@ export class ForgeScene {
 
         uiCtx.save();
         uiCtx.strokeStyle = col;
-        uiCtx.lineWidth = beatsUntil < 0.16 ? 5 : 3.5;
+        uiCtx.lineWidth = beatsUntil < 0.16 ? (compact ? 6.5 : 5) : (compact ? 4.5 : 3.5);
         uiCtx.globalAlpha = 0.95;
         uiCtx.beginPath();
         uiCtx.arc(tx, ty, r, 0, Math.PI * 2);
         uiCtx.stroke();
 
-        uiCtx.globalAlpha = 0.7;
+        uiCtx.globalAlpha = 0.78;
         uiCtx.strokeStyle = "#ffffff";
-        uiCtx.lineWidth = 2.5;
+        uiCtx.lineWidth = compact ? 3.5 : 2.5;
         uiCtx.beginPath();
         uiCtx.arc(tx, ty, 24, 0, Math.PI * 2);
         uiCtx.stroke();
 
         let text = badge;
         if (note.label && !practice) {
-          text = note.type === "flip" && oneBtn ? "TAP [SPACE] TO FLIP THE BLADE!" : note.label;
+          text = note.type === "flip" && oneBtn ? `TAP [${tapWord}] TO FLIP THE BLADE!` : note.label;
         }
         uiCtx.globalAlpha = 1;
-        uiCtx.font = '800 16px "Segoe UI", system-ui, sans-serif';
-        const tw = uiCtx.measureText(text).width + 28;
-        const th = 32;
+        uiCtx.font = compact ? '900 22px "Segoe UI", system-ui, sans-serif' : '800 16px "Segoe UI", system-ui, sans-serif';
+        const tw = uiCtx.measureText(text).width + (compact ? 36 : 28);
+        const th = compact ? 42 : 32;
         const px = Math.max(16, Math.min(1264 - tw, tx - tw / 2));
-        const py = Math.max(66, ty - 92);
+        const py = Math.max(compact ? 34 : 66, ty - (compact ? 110 : 92));
 
-        this._roundRect(uiCtx, px, py, tw, th, 7);
+        this._roundRect(uiCtx, px, py, tw, th, 8);
         uiCtx.fillStyle = "rgba(18, 12, 26, 0.92)";
         uiCtx.fill();
-        uiCtx.lineWidth = 2.5;
+        uiCtx.lineWidth = compact ? 3 : 2.5;
         uiCtx.strokeStyle = col;
         uiCtx.stroke();
 
@@ -978,22 +1043,22 @@ export class ForgeScene {
 
     // 3. Practice Mode Bottom Melatonin Timing Meter
     if (practice) {
-      const mw = 340, mx = (1280 - mw) / 2, my = 678;
+      const mw = compact ? 420 : 340, mx = (1280 - mw) / 2, my = 676;
       uiCtx.save();
-      this._roundRect(uiCtx, mx - 82, my - 20, mw + 164, 38, 8);
-      uiCtx.fillStyle = "rgba(18, 12, 26, 0.86)";
+      this._roundRect(uiCtx, mx - 90, my - 22, mw + 180, 44, 8);
+      uiCtx.fillStyle = "rgba(18, 12, 26, 0.88)";
       uiCtx.fill();
-      uiCtx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      uiCtx.strokeStyle = "rgba(255, 255, 255, 0.18)";
       uiCtx.lineWidth = 1.5;
       uiCtx.stroke();
 
       uiCtx.fillStyle = "#4d3c5c";
-      uiCtx.fillRect(mx, my - 3, mw, 6);
+      uiCtx.fillRect(mx, my - 4, mw, 8);
       const sweetW = Math.round((PERFECT_WIN / GOOD_WIN) * mw);
       uiCtx.fillStyle = "#ffe074";
-      uiCtx.fillRect(Math.round(mx + (mw - sweetW) / 2), my - 5, sweetW, 10);
+      uiCtx.fillRect(Math.round(mx + (mw - sweetW) / 2), my - 6, sweetW, 12);
       uiCtx.fillStyle = "#ffffff";
-      uiCtx.fillRect(639, my - 11, 2, 22);
+      uiCtx.fillRect(639, my - 13, 3, 26);
 
       this.recentDeltas.forEach((d, idx) => {
         const clamped = Math.max(-GOOD_WIN, Math.min(GOOD_WIN, d.delta));
@@ -1001,11 +1066,11 @@ export class ForgeScene {
         const isNewest = idx === this.recentDeltas.length - 1;
         uiCtx.fillStyle = d.quality === "perfect" ? "#ffffff" : d.quality === "early" ? "#84e8ff" : "#ff9b54";
         uiCtx.globalAlpha = isNewest ? 1.0 : 0.4;
-        uiCtx.fillRect(px - (isNewest ? 3 : 1), my - (isNewest ? 11 : 7), isNewest ? 6 : 3, isNewest ? 22 : 14);
+        uiCtx.fillRect(px - (isNewest ? 4 : 2), my - (isNewest ? 13 : 8), isNewest ? 8 : 4, isNewest ? 26 : 16);
       });
 
-      uiCtx.globalAlpha = 0.92;
-      uiCtx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+      uiCtx.globalAlpha = 0.94;
+      uiCtx.font = compact ? '900 17px "Segoe UI", system-ui, sans-serif' : '800 13px "Segoe UI", system-ui, sans-serif';
       uiCtx.textBaseline = "middle";
       uiCtx.fillStyle = "#84e8ff";
       uiCtx.textAlign = "right";
@@ -1016,44 +1081,51 @@ export class ForgeScene {
       uiCtx.restore();
     }
 
-    // 4. Clean Top HUD Strip
+    // 4. Clean Top HUD Strip (slim progress bar + beat dot on mobile portrait!)
     const totalB = this.requestedSwordId !== null ? COMMISSION_END_BEAT : TOTAL_BEATS;
     const prog = Math.max(0, Math.min(1, this.songBeat / totalB));
     uiCtx.save();
-    uiCtx.fillStyle = "rgba(18, 12, 26, 0.80)";
-    uiCtx.fillRect(0, 0, 1280, 44);
-    uiCtx.fillStyle = "#362742";
-    uiCtx.fillRect(0, 0, 1280, 5);
-    uiCtx.fillStyle = SWORDS[this.currentSwordId].accent;
-    uiCtx.fillRect(0, 0, Math.round(1280 * prog), 5);
+    if (compact) {
+      uiCtx.fillStyle = "#362742";
+      uiCtx.fillRect(0, 0, 1280, 10);
+      uiCtx.fillStyle = SWORDS[this.currentSwordId].accent;
+      uiCtx.fillRect(0, 0, Math.round(1280 * prog), 10);
+    } else {
+      uiCtx.fillStyle = "rgba(18, 12, 26, 0.80)";
+      uiCtx.fillRect(0, 0, 1280, 44);
+      uiCtx.fillStyle = "#362742";
+      uiCtx.fillRect(0, 0, 1280, 5);
+      uiCtx.fillStyle = SWORDS[this.currentSwordId].accent;
+      uiCtx.fillRect(0, 0, Math.round(1280 * prog), 5);
 
-    uiCtx.textBaseline = "middle";
-    uiCtx.font = '800 16px "Segoe UI", system-ui, sans-serif';
-    uiCtx.textAlign = "left";
-    uiCtx.fillStyle = SWORDS[this.currentSwordId].accent;
-    const hdrText =
-      this.requestedSwordId !== null
-        ? `COMMISSION FORGE   •   ${SWORDS[this.currentSwordId].name.toUpperCase()}`
-        : `SWORD ${this.currentSwordId + 1} / 4   •   ${SWORDS[this.currentSwordId].name.toUpperCase()}`;
-    uiCtx.fillText(hdrText, 18, 25);
+      uiCtx.textBaseline = "middle";
+      uiCtx.font = '800 16px "Segoe UI", system-ui, sans-serif';
+      uiCtx.textAlign = "left";
+      uiCtx.fillStyle = SWORDS[this.currentSwordId].accent;
+      const hdrText =
+        this.requestedSwordId !== null
+          ? `COMMISSION FORGE   •   ${SWORDS[this.currentSwordId].name.toUpperCase()}`
+          : `SWORD ${this.currentSwordId + 1} / 4   •   ${SWORDS[this.currentSwordId].name.toUpperCase()}`;
+      uiCtx.fillText(hdrText, 18, 25);
 
-    uiCtx.textAlign = "right";
-    const comboStr = this.combo >= 2 ? `${this.combo}x COMBO   •   ` : "";
-    uiCtx.fillStyle = "#fff5e2";
-    uiCtx.fillText(`${comboStr}${this.score} PTS   •   [ESC] PAUSE`, 1262, 25);
+      uiCtx.textAlign = "right";
+      const comboStr = this.combo >= 2 ? `${this.combo}x COMBO   •   ` : "";
+      uiCtx.fillStyle = "#fff5e2";
+      uiCtx.fillText(`${comboStr}${this.score} PTS   •   [ESC] PAUSE`, 1262, 25);
+    }
 
     const beatPulse = 1 - ((this.songBeat % 1) + 1) % 1;
-    const pulseR = 4.5 + beatPulse * beatPulse * 5.5;
+    const pulseR = (compact ? 6.5 : 4.5) + beatPulse * beatPulse * (compact ? 7 : 5.5);
     uiCtx.fillStyle = "#ff596c";
     uiCtx.beginPath();
-    uiCtx.arc(640, 25, pulseR, 0, Math.PI * 2);
+    uiCtx.arc(640, compact ? 28 : 25, pulseR, 0, Math.PI * 2);
     uiCtx.fill();
 
     if (this.swordToast.timer > 0) {
       const alpha = Math.min(1, this.swordToast.timer * 1.8);
       uiCtx.globalAlpha = alpha;
-      const bw = 460, bh = 62;
-      const bx = (1280 - bw) / 2, by = 60;
+      const bw = compact ? 620 : 460, bh = compact ? 78 : 62;
+      const bx = (1280 - bw) / 2, by = compact ? 48 : 60;
       this._roundRect(uiCtx, bx, by, bw, bh, 10);
       uiCtx.fillStyle = "rgba(18, 12, 26, 0.90)";
       uiCtx.fill();
@@ -1062,12 +1134,12 @@ export class ForgeScene {
       uiCtx.stroke();
 
       uiCtx.textAlign = "center";
-      uiCtx.font = '900 20px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = compact ? '900 24px "Segoe UI", system-ui, sans-serif' : '900 20px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = SWORDS[this.currentSwordId].accent;
-      uiCtx.fillText(this.swordToast.title, 640, by + 23);
-      uiCtx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+      uiCtx.fillText(this.swordToast.title, 640, by + (compact ? 28 : 23));
+      uiCtx.font = compact ? '700 17px "Segoe UI", system-ui, sans-serif' : '600 14px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = "#efe2f5";
-      uiCtx.fillText(this.swordToast.subtitle, 640, by + 45);
+      uiCtx.fillText(this.swordToast.subtitle, 640, by + (compact ? 56 : 45));
     }
     uiCtx.restore();
   }

@@ -185,18 +185,23 @@ export class ParticleSystem {
   }
 
   /** Render razor-sharp floating text popups onto the 1280x720 high-DPI UI overlay canvas (4x scale)! */
-  renderTextsUI(uiCtx) {
+  renderTextsUI(uiCtx, scale = 1) {
     uiCtx.save();
     uiCtx.textAlign = "center";
     uiCtx.textBaseline = "middle";
+    const mainPx = Math.round(26 * scale);
+    const subPx = Math.round(15 * scale);
+    const strokeW = Math.round(5 * scale);
+    const subOffset = Math.round(22 * scale);
+
     for (const t of this.texts) {
       const alpha = Math.min(1, t.life / (t.maxLife * 0.42));
       uiCtx.globalAlpha = alpha;
       const rx = Math.round(t.x * 4);
       const ry = Math.round(t.y * 4);
 
-      uiCtx.font = '900 26px "Segoe UI", system-ui, sans-serif';
-      uiCtx.lineWidth = 5;
+      uiCtx.font = `900 ${mainPx}px "Segoe UI", system-ui, sans-serif`;
+      uiCtx.lineWidth = strokeW;
       uiCtx.lineJoin = "round";
       uiCtx.strokeStyle = "#181122";
       uiCtx.strokeText(t.text, rx, ry);
@@ -204,11 +209,11 @@ export class ParticleSystem {
       uiCtx.fillText(t.text, rx, ry);
 
       if (t.sub) {
-        uiCtx.font = '800 15px "Segoe UI", system-ui, sans-serif';
-        uiCtx.lineWidth = 4;
-        uiCtx.strokeText(t.sub, rx, ry + 22);
+        uiCtx.font = `800 ${subPx}px "Segoe UI", system-ui, sans-serif`;
+        uiCtx.lineWidth = Math.max(3, Math.round(4 * scale));
+        uiCtx.strokeText(t.sub, rx, ry + subOffset);
         uiCtx.fillStyle = "#fff3e0";
-        uiCtx.fillText(t.sub, rx, ry + 22);
+        uiCtx.fillText(t.sub, rx, ry + subOffset);
       }
     }
     uiCtx.restore();

@@ -764,10 +764,68 @@ export class MiningScene {
     return { sheet: "kaela_mine_walk", frame: Math.floor(this.songBeat) % 2 === 0 ? 0 : 4 };
   }
 
+  getMobileCueState() {
+    const oreSummary = `${this.biome.oreNames[0]}: ${this.oresCollected[0]}  •  ${this.biome.oreNames[1]}: ${this.oresCollected[1]}  •  ${this.biome.oreNames[2]}: ${this.oresCollected[2]}`;
+    let cueText = "TAP / HOLD ON THE BEAT!";
+    let cueTone = "";
+    let holdProgress = null;
+    let holding = false;
+
+    if (this.activeHoldNote && this.activeHoldNote.state === "holding") {
+      holding = true;
+      const n = this.activeHoldNote;
+      const dur = Math.max(0.1, n.endBeat - n.beat);
+      const prog = Math.max(0, Math.min(1, (this.songBeat - n.beat) / dur));
+      holdProgress = prog;
+      if (prog >= 0.84) {
+        cueText = "RELEASE NOW TO CLEAVE!";
+        cueTone = "cue-release";
+      } else {
+        cueText = "HOLDING — CHARGING PICKAXE...";
+        cueTone = "cue-gold";
+      }
+    } else {
+      const cue = this._getApproachingCueNote();
+      if (cue && (this.app.settings.practiceMode || Boolean(cue.note.label) || cue.note.type === "torch")) {
+        const n = cue.note;
+        if (n.type === "torch") {
+          cueText = "TAP NOW — PLACE TORCH!";
+          cueTone = "cue-orange";
+        } else if (n.type === "vein") {
+          cueText = `HOLD & RELEASE — CLEAVE ${this.biome.oreNames[2].toUpperCase()}!`;
+          cueTone = "cue-gold";
+        } else if (n.isBreak) {
+          cueText = `TAP — BREAK BLOCK! (${n.hitTotal}/${n.hitTotal})`;
+          cueTone = "cue-gold";
+        } else {
+          cueText = `TAP — MINE BLOCK (${n.hitIndex + 1}/${n.hitTotal})`;
+          cueTone = "cue-cyan";
+        }
+      } else if (this.songBeat < 8) {
+        cueText = "ENTERING CAVE — GET READY!";
+        cueTone = "cue-cyan";
+      }
+    }
+
+    return {
+      title: this.biome.name.toUpperCase(),
+      sub: oreSummary,
+      score: this.score,
+      combo: this.combo,
+      cueText,
+      cueTone,
+      holdProgress,
+      holding,
+      padMain: holding ? "HOLDING — RELEASE ON DING!" : "TAP / HOLD TO MINE",
+      padSub: "Tap to Mine & Torch • Hold → Release for Ore Veins",
+    };
+  }
+
   // ==================== 1280x720 RAZOR-SHARP UI OVERLAY (exact 4x map!) ====================
 
   renderUI(uiCtx) {
-    this.particles.renderTextsUI(uiCtx);
+    const compact = this.app.isCompactPortrait();
+    this.particles.renderTextsUI(uiCtx, compact ? 1.32 : 1);
     if (this.resultShown) return;
 
     const cue = this._getApproachingCueNote();
@@ -778,30 +836,30 @@ export class MiningScene {
       const n = this.activeHoldNote;
       const dur = Math.max(0.1, n.endBeat - n.beat);
       const prog = Math.max(0, Math.min(1.15, (this.songBeat - n.beat) / dur));
-      const bx = 460, by = 292, bw = 240, bh = 22;
+      const bx = compact ? 420 : 460, by = compact ? 276 : 292, bw = compact ? 300 : 240, bh = compact ? 28 : 22;
 
       uiCtx.save();
       this._roundRect(uiCtx, bx - 4, by - 4, bw + 8, bh + 8, 6);
       uiCtx.fillStyle = "rgba(18, 12, 26, 0.92)";
       uiCtx.fill();
       uiCtx.strokeStyle = prog >= 0.85 ? "#fffce0" : "#72f2ff";
-      uiCtx.lineWidth = 2.5;
+      uiCtx.lineWidth = 3;
       uiCtx.stroke();
 
       uiCtx.fillStyle = prog >= 0.86 ? "#fffce0" : this.biome.accent;
       uiCtx.fillRect(bx, by, Math.round(Math.min(1, prog) * bw), bh);
       uiCtx.strokeStyle = "#ffffff";
       uiCtx.lineWidth = 3;
-      uiCtx.strokeRect(bx + bw - 22, by - 2, 22, bh + 4);
+      uiCtx.strokeRect(bx + bw - 26, by - 2, 26, bh + 4);
 
-      uiCtx.font = '900 18px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = compact ? '900 24px "Segoe UI", system-ui, sans-serif' : '900 18px "Segoe UI", system-ui, sans-serif';
       uiCtx.textAlign = "center";
-      uiCtx.lineWidth = 4;
+      uiCtx.lineWidth = 5;
       uiCtx.strokeStyle = "#181122";
       const lbl = prog >= 0.84 ? "RELEASE TO CLEAVE!" : `CHARGING PICKAXE...`;
-      uiCtx.strokeText(lbl, bx + bw / 2, by - 14);
+      uiCtx.strokeText(lbl, bx + bw / 2, by - 16);
       uiCtx.fillStyle = prog >= 0.84 ? "#fffce0" : "#72f2ff";
-      uiCtx.fillText(lbl, bx + bw / 2, by - 14);
+      uiCtx.fillText(lbl, bx + bw / 2, by - 16);
       uiCtx.restore();
     }
 
@@ -813,18 +871,20 @@ export class MiningScene {
         let tx = (ACTIVE_COL_X + 8) * 4; // 608
         let ty = (7 * TILE + 8) * 4;     // 480
         let col = "#72f2ff";
-        let badge = `SPACE  •  MINE (${note.hitIndex + 1}/${note.hitTotal})`;
+        const tapWord = compact ? "TAP" : "SPACE";
+        const holdWord = compact ? "HOLD" : "HOLD SPACE";
+        let badge = `${tapWord}  •  MINE (${note.hitIndex + 1}/${note.hitTotal})`;
         if (note.type === "torch") {
           tx = 134 * 4;
           ty = 92 * 4;
           col = "#ffae42";
-          badge = "SPACE  •  PLACE TORCH!";
+          badge = `${tapWord}  •  PLACE TORCH!`;
         } else if (note.type === "vein") {
           col = "#ffe074";
-          badge = `HOLD SPACE  •  POWER CLEAVE ${this.biome.oreNames[2].toUpperCase()}`;
+          badge = `${holdWord}  •  POWER CLEAVE ${this.biome.oreNames[2].toUpperCase()}`;
         } else if (note.isBreak) {
           col = this.biome.accent;
-          badge = `SPACE  •  BREAK! (${note.hitTotal}/${note.hitTotal})`;
+          badge = `${tapWord}  •  BREAK! (${note.hitTotal}/${note.hitTotal})`;
         }
 
         const norm = Math.max(0, beatsUntil / Math.max(0.5, note.cueBeats));
@@ -832,30 +892,30 @@ export class MiningScene {
 
         uiCtx.save();
         uiCtx.strokeStyle = col;
-        uiCtx.lineWidth = beatsUntil < 0.16 ? 5 : 3.5;
+        uiCtx.lineWidth = beatsUntil < 0.16 ? (compact ? 6.5 : 5) : (compact ? 4.5 : 3.5);
         uiCtx.beginPath();
         uiCtx.arc(tx, ty, r, 0, Math.PI * 2);
         uiCtx.stroke();
 
-        uiCtx.globalAlpha = 0.72;
+        uiCtx.globalAlpha = 0.78;
         uiCtx.strokeStyle = "#ffffff";
-        uiCtx.lineWidth = 2.5;
+        uiCtx.lineWidth = compact ? 3.5 : 2.5;
         uiCtx.beginPath();
         uiCtx.arc(tx, ty, 24, 0, Math.PI * 2);
         uiCtx.stroke();
 
         const text = note.label && !practice ? note.label : badge;
         uiCtx.globalAlpha = 1;
-        uiCtx.font = '800 16px "Segoe UI", system-ui, sans-serif';
-        const tw = uiCtx.measureText(text).width + 28;
-        const th = 32;
+        uiCtx.font = compact ? '900 22px "Segoe UI", system-ui, sans-serif' : '800 16px "Segoe UI", system-ui, sans-serif';
+        const tw = uiCtx.measureText(text).width + (compact ? 36 : 28);
+        const th = compact ? 42 : 32;
         const px = Math.max(16, Math.min(1264 - tw, tx - tw / 2));
-        const py = Math.max(66, ty - 96);
+        const py = Math.max(compact ? 34 : 66, ty - (compact ? 112 : 96));
 
-        this._roundRect(uiCtx, px, py, tw, th, 7);
+        this._roundRect(uiCtx, px, py, tw, th, 8);
         uiCtx.fillStyle = "rgba(18, 12, 26, 0.92)";
         uiCtx.fill();
-        uiCtx.lineWidth = 2.5;
+        uiCtx.lineWidth = compact ? 3 : 2.5;
         uiCtx.strokeStyle = col;
         uiCtx.stroke();
 
@@ -869,22 +929,22 @@ export class MiningScene {
 
     // 3. Practice Mode Melatonin Timing Meter
     if (practice) {
-      const mw = 340, mx = (1280 - mw) / 2, my = 678;
+      const mw = compact ? 420 : 340, mx = (1280 - mw) / 2, my = 676;
       uiCtx.save();
-      this._roundRect(uiCtx, mx - 82, my - 20, mw + 164, 38, 8);
-      uiCtx.fillStyle = "rgba(18, 12, 26, 0.86)";
+      this._roundRect(uiCtx, mx - 90, my - 22, mw + 180, 44, 8);
+      uiCtx.fillStyle = "rgba(18, 12, 26, 0.88)";
       uiCtx.fill();
-      uiCtx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      uiCtx.strokeStyle = "rgba(255, 255, 255, 0.18)";
       uiCtx.lineWidth = 1.5;
       uiCtx.stroke();
 
       uiCtx.fillStyle = "#4d3c5c";
-      uiCtx.fillRect(mx, my - 3, mw, 6);
+      uiCtx.fillRect(mx, my - 4, mw, 8);
       const sweetW = Math.round((PERFECT_WIN / GOOD_WIN) * mw);
       uiCtx.fillStyle = "#72f2ff";
-      uiCtx.fillRect(Math.round(mx + (mw - sweetW) / 2), my - 5, sweetW, 10);
+      uiCtx.fillRect(Math.round(mx + (mw - sweetW) / 2), my - 6, sweetW, 12);
       uiCtx.fillStyle = "#ffffff";
-      uiCtx.fillRect(639, my - 11, 2, 22);
+      uiCtx.fillRect(639, my - 13, 3, 26);
 
       this.recentDeltas.forEach((d, idx) => {
         const clamped = Math.max(-GOOD_WIN, Math.min(GOOD_WIN, d.delta));
@@ -892,11 +952,11 @@ export class MiningScene {
         const isNewest = idx === this.recentDeltas.length - 1;
         uiCtx.fillStyle = d.quality === "perfect" ? "#ffffff" : d.quality === "early" ? "#84e8ff" : "#ff9b54";
         uiCtx.globalAlpha = isNewest ? 1.0 : 0.4;
-        uiCtx.fillRect(px - (isNewest ? 3 : 1), my - (isNewest ? 11 : 7), isNewest ? 6 : 3, isNewest ? 22 : 14);
+        uiCtx.fillRect(px - (isNewest ? 4 : 2), my - (isNewest ? 13 : 8), isNewest ? 8 : 4, isNewest ? 26 : 16);
       });
 
-      uiCtx.globalAlpha = 0.92;
-      uiCtx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+      uiCtx.globalAlpha = 0.94;
+      uiCtx.font = compact ? '900 17px "Segoe UI", system-ui, sans-serif' : '800 13px "Segoe UI", system-ui, sans-serif';
       uiCtx.textBaseline = "middle";
       uiCtx.fillStyle = "#84e8ff";
       uiCtx.textAlign = "right";
@@ -907,40 +967,47 @@ export class MiningScene {
       uiCtx.restore();
     }
 
-    // 4. Clean Top HUD Strip
+    // 4. Clean Top HUD Strip (slim progress + beat pulse on mobile portrait since full HUD sits right below!)
     const prog = Math.max(0, Math.min(1, this.songBeat / MINE_TOTAL_BEATS));
     uiCtx.save();
-    uiCtx.fillStyle = "rgba(18, 12, 26, 0.84)";
-    uiCtx.fillRect(0, 0, 1280, 46);
-    uiCtx.fillStyle = "#362742";
-    uiCtx.fillRect(0, 0, 1280, 5);
-    uiCtx.fillStyle = this.biome.accent;
-    uiCtx.fillRect(0, 0, Math.round(1280 * prog), 5);
+    if (compact) {
+      uiCtx.fillStyle = "#362742";
+      uiCtx.fillRect(0, 0, 1280, 10);
+      uiCtx.fillStyle = this.biome.accent;
+      uiCtx.fillRect(0, 0, Math.round(1280 * prog), 10);
+    } else {
+      uiCtx.fillStyle = "rgba(18, 12, 26, 0.84)";
+      uiCtx.fillRect(0, 0, 1280, 46);
+      uiCtx.fillStyle = "#362742";
+      uiCtx.fillRect(0, 0, 1280, 5);
+      uiCtx.fillStyle = this.biome.accent;
+      uiCtx.fillRect(0, 0, Math.round(1280 * prog), 5);
 
-    uiCtx.textBaseline = "middle";
-    uiCtx.font = '800 15px "Segoe UI", system-ui, sans-serif';
-    uiCtx.textAlign = "left";
-    uiCtx.fillStyle = this.biome.accent;
-    const oreSummary = `${this.biome.oreNames[0]}: ${this.oresCollected[0]}  •  ${this.biome.oreNames[1]}: ${this.oresCollected[1]}  •  ${this.biome.oreNames[2]}: ${this.oresCollected[2]}`;
-    uiCtx.fillText(`${this.biome.name.toUpperCase()}   |   ${oreSummary}`, 18, 26);
+      uiCtx.textBaseline = "middle";
+      uiCtx.font = '800 15px "Segoe UI", system-ui, sans-serif';
+      uiCtx.textAlign = "left";
+      uiCtx.fillStyle = this.biome.accent;
+      const oreSummary = `${this.biome.oreNames[0]}: ${this.oresCollected[0]}  •  ${this.biome.oreNames[1]}: ${this.oresCollected[1]}  •  ${this.biome.oreNames[2]}: ${this.oresCollected[2]}`;
+      uiCtx.fillText(`${this.biome.name.toUpperCase()}   |   ${oreSummary}`, 18, 26);
 
-    uiCtx.textAlign = "right";
-    const comboStr = this.combo >= 2 ? `${this.combo}x COMBO   •   ` : "";
-    uiCtx.fillStyle = "#fff5e2";
-    uiCtx.fillText(`${comboStr}${this.score} PTS   •   [ESC] PAUSE`, 1262, 26);
+      uiCtx.textAlign = "right";
+      const comboStr = this.combo >= 2 ? `${this.combo}x COMBO   •   ` : "";
+      uiCtx.fillStyle = "#fff5e2";
+      uiCtx.fillText(`${comboStr}${this.score} PTS   •   [ESC] PAUSE`, 1262, 26);
+    }
 
     const beatPulse = 1 - ((this.songBeat % 1) + 1) % 1;
-    const pulseR = 4.5 + beatPulse * beatPulse * 5.5;
+    const pulseR = (compact ? 6.5 : 4.5) + beatPulse * beatPulse * (compact ? 7 : 5.5);
     uiCtx.fillStyle = "#72f2ff";
     uiCtx.beginPath();
-    uiCtx.arc(640, 26, pulseR, 0, Math.PI * 2);
+    uiCtx.arc(640, compact ? 28 : 26, pulseR, 0, Math.PI * 2);
     uiCtx.fill();
 
     if (this.toast.timer > 0) {
       const alpha = Math.min(1, this.toast.timer * 1.8);
       uiCtx.globalAlpha = alpha;
-      const bw = 540, bh = 62;
-      const bx = (1280 - bw) / 2, by = 60;
+      const bw = compact ? 660 : 540, bh = compact ? 78 : 62;
+      const bx = (1280 - bw) / 2, by = compact ? 48 : 60;
       this._roundRect(uiCtx, bx, by, bw, bh, 10);
       uiCtx.fillStyle = "rgba(18, 12, 26, 0.92)";
       uiCtx.fill();
@@ -949,12 +1016,12 @@ export class MiningScene {
       uiCtx.stroke();
 
       uiCtx.textAlign = "center";
-      uiCtx.font = '900 18px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = compact ? '900 22px "Segoe UI", system-ui, sans-serif' : '900 18px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = this.biome.accent;
-      uiCtx.fillText(this.toast.title, 640, by + 23);
-      uiCtx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+      uiCtx.fillText(this.toast.title, 640, by + (compact ? 28 : 23));
+      uiCtx.font = compact ? '700 17px "Segoe UI", system-ui, sans-serif' : '600 14px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = "#efe2f5";
-      uiCtx.fillText(this.toast.subtitle, 640, by + 45);
+      uiCtx.fillText(this.toast.subtitle, 640, by + (compact ? 56 : 45));
     }
     uiCtx.restore();
   }
