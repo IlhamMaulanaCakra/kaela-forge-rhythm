@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kaela's Forge — Day &amp; Night Pure 16-Bit Pixel Rhythm Fan Game</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>KAELA'S FORGE</h1>
+        <span>Daytime Cave Mining (126 BPM) &amp; Nighttime Forging (80 BPM) • Pure 16-Bit Retro Pixel</span>
+      </div>
+    </div>
+
+    <div class="toolbar-actions">
+      <span id="hud-best" class="hud-best">Day 1 (Day) • Swords: 0/4</span>
+      <button id="btn-workshop" class="px-btn hidden" title="Return to Workshop Hub">Workshop</button>
+      <button id="btn-practice" class="px-btn active" title="Toggle Melatonin Visual Cue Rings & Timing Bar">Practice: ON</button>
+      <button id="btn-onebtn" class="px-btn active" title="Toggle 1-Button (Space) vs 2-Button (Space+X)">1-Button (Space)</button>
+      <button id="btn-sprites" class="px-btn" title="Inspect all V4/V3 pure pixel sprite sheets & animations (V)">Sprites (V)</button>
+      <button id="btn-help" class="px-btn" title="How to Play">How to Play</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <div class="canvas-frame">
+      <canvas id="game-canvas" width="320" height="180"></canvas>
+      <canvas id="ui-canvas" width="1280" height="720"></canvas>
+
+      <!-- Splash Overlay -->
+      <div id="splash-overlay" class="overlay">
+        <div class="card">
+          <h2>KAELA'S FORGE</h2>
+          <p class="subtitle">
+            A cozy Melatonin-style pure 16-bit pixel rhythm fan game for Kaela Kovalskia (2025 Redebut) &amp; Galon-chan!<br />
+            Wake up in sunlit Morning, grab your Coat at the Capstock, explore 2D Minecraft-style Caves to
+            <em>Time to Explore!</em>, then return at Night to forge requested swords to
+            <em>The Blacksmith's Apprentice</em> — all with <strong>one button</strong>!
+          </p>
+          <div class="pill-row">
+            <span class="pill"><b>A / D</b> Walk Workshop</span>
+            <span class="pill"><b>SPACE / Click</b> Tap (Mine • Torch • Clank • Cool)</span>
+            <span class="pill"><b>HOLD SPACE</b> Power Pickaxe Cleave / Burn Sword</span>
+            <span class="pill"><b>V</b> Sprite Studio</span>
+          </div>
+          <button id="btn-enter-workshop" class="px-btn primary" disabled>LOADING...</button>
+          <p id="splash-status" class="status-line">Preparing pure 16-bit workshop assets...</p>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="overlay hidden">
+        <div class="card compact">
+          <h2 id="pause-title">STAGE PAUSED</h2>
+          <div class="pause-row">
+            <label for="offset-slider">Audio Offset:</label>
+            <input id="offset-slider" type="range" min="-120" max="120" step="5" value="0" />
+            <span id="offset-val">+0 ms</span>
+          </div>
+          <div class="btn-stack">
+            <button id="pause-resume" class="px-btn primary">Resume (ESC)</button>
+            <button id="pause-restart" class="px-btn">Restart Stage</button>
+            <button id="pause-hub" class="px-btn">Return to Workshop Hub</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results Overlay (positioned right so Kaela's animated ending shines on the left!) -->
+      <div id="results-overlay" class="overlay results-side hidden">
+        <div class="card compact">
+          <div class="res-header">
+            <div id="res-rank" class="res-rank rank-s">S</div>
+            <div>
+              <h2 id="res-title" style="font-size: 16px; margin-bottom: 2px;">SHIFT COMPLETE!</h2>
+              <div id="res-quip" class="subtitle" style="margin: 0; font-size: 11px;"></div>
+            </div>
+          </div>
+
+          <div class="res-stats">
+            <div class="res-stat"><span>Score</span><b id="res-score">0</b></div>
+            <div class="res-stat"><span>Accuracy</span><b id="res-acc">100%</b></div>
+            <div class="res-stat"><span>Max Combo</span><b id="res-combo">0x</b></div>
+            <div class="res-stat"><span id="res-extra-label">Swords</span><b id="res-swords">1 / 1</b></div>
+          </div>
+          <div id="res-breakdown" class="res-breakdown"></div>
+          <div class="btn-row">
+            <button id="res-replay" class="px-btn primary" style="padding: 7px 14px; font-size: 11px;">Play Again</button>
+            <button id="res-hub" class="px-btn">Workshop Hub</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Built-In Pixel Sprite & Animation Viewer Modal -->
+  <div id="sprite-viewer-modal" class="modal-backdrop hidden">
+    <div class="sv-shell">
+      <div class="sv-header">
+        <h3 id="sv-title">KAELA'S FORGE — PURE 16-BIT V3 RETRO PIXEL SPRITE STUDIO (307 FRAMES • 2025 REDEBUT)</h3>
+        <button id="sv-close" class="px-btn">Close (ESC)</button>
+      </div>
+      <div class="sv-body">
+        <aside id="sv-anim-list" class="sv-sidebar"></aside>
+        <section class="sv-main">
+          <div class="sv-meta-bar">
+            <span id="sv-meta">Select an animation</span>
+            <span id="sv-frame-label">Frame 1 / 1</span>
+          </div>
+          <canvas id="sv-canvas" width="520" height="310"></canvas>
+          <div class="sv-controls">
+            <button id="sv-prev" class="px-btn">&lt; Prev</button>
+            <button id="sv-play" class="px-btn active">Pause</button>
+            <button id="sv-next" class="px-btn">Next &gt;</button>
+            <label>Speed:
+              <select id="sv-speed">
+                <option value="0.25">0.25x</option>
+                <option value="0.5">0.5x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.5">1.5x</option>
+                <option value="2">2.0x</option>
+              </select>
+            </label>
+            <label><input id="sv-grid" type="checkbox" /> Pixel Grid</label>
+            <span style="margin-left:auto; color: var(--muted);">Click any frame below to inspect</span>
+          </div>
+          <canvas id="sv-strip" width="660" height="82"></canvas>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- How to Play Modal -->
+  <div id="help-modal" class="modal-backdrop hidden">
+    <div class="card">
+      <h2>HOW TO PLAY — DAY &amp; NIGHT LOOP</h2>
+      <div class="help-grid">
+        <div><b>1. Morning Workshop (Daytime):</b> Wake up from Bed (Coat OFF) to a sunlit window and today's <b>Sword Request</b>! Grab Kaela's long Coat from the <b>Capstock</b> (required outdoors!), then head out the unlocked <b>Front Door</b>. Visit the <b>Request Board / Pemaloe</b> anytime to switch Sword Commissions!</div>
+        <div><b>2. Daytime Cave Mining (1-Button, 126 BPM):</b> Kaela automatically tunnels rightward through the biome matching the requested sword! <b>Tap SPACE</b> on multi-hit beats to crack &amp; break blocks, <b>Tap SPACE</b> when the tunnel dims dark to slap a <b>Torch</b> on the wall, and <b>Hold → Release SPACE</b> to charge a heavy two-handed overhead pickaxe cleave through dense Ore Veins!</div>
+        <div><b>3. Nighttime Workshop:</b> Return home at Nightfall with your mined ores! The Front Door is now padlocked until morning, and the Forge roars bright orange. Step up to the <b>Anvil</b> to forge the requested sword (or press <b>G</b> anytime for the full 4-Sword Forge Gauntlet)!</div>
+        <div><b>4. Nighttime Forging (1-Button, 80 BPM):</b> Tap <b>SPACE</b> for Bellows Pump, Hammer Clanks, Tongs Blade Flip, and Water Quench; <b>Hold → Release SPACE</b> on the white-hot DING for Sword Burning!</div>
+        <div><b>5. Loop to Next Day:</b> Hang Kaela's Coat back up on the <b>Capstock</b> (she won't sleep in her coat!) and climb into the <b>Cozy Bed</b> to wake up the next sunlit morning to a fresh Sword Request!</div>
+        <div><b>Sprite Studio (V):</b> Press <b>V</b> anytime to inspect all 307 native 16-bit pixel frames frame-by-frame with adjustable playback speed and pixel grid!</div>
+      </div>
+      <button id="help-close" class="px-btn primary">GOT IT!</button>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

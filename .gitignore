@@ -1,0 +1,16 @@
+# Unused prototype & QA preview folders (production uses native 320x180 V3 Retro!)
+assets/previews/
+assets/previews_hd/
+assets/previews_v3/
+assets/previews_v4/
+assets/sprites/
+assets/sprites_hd/
+assets/sprites_v4/
+
+# Vercel & local tooling artifacts
+.vercel/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

@@ -1,0 +1,10 @@
+# Keep Vercel static deployment lean — only ship the browser game & active V3 assets!
+tools/
+assets/previews/
+assets/previews_hd/
+assets/previews_v3/
+assets/previews_v4/
+assets/sprites/
+assets/sprites_hd/
+assets/sprites_v4/
+README.md
