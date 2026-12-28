@@ -177,8 +177,11 @@ export class SpriteViewer {
     const dx = Math.floor((cw - dw) / 2);
     const dy = Math.floor((ch - dh) / 2);
 
+    const cols = info.cols || info.frames || 1;
+    const sx = (absFrame % cols) * info.frameWidth;
+    const sy = Math.floor(absFrame / cols) * info.frameHeight;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, absFrame * info.frameWidth, 0, info.frameWidth, info.frameHeight, dx, dy, dw, dh);
+    ctx.drawImage(img, sx, sy, info.frameWidth, info.frameHeight, dx, dy, dw, dh);
 
     if (this.showGrid && scale >= 2) {
       ctx.strokeStyle = "rgba(255,255,255,0.12)";
@@ -219,7 +222,9 @@ export class SpriteViewer {
         sctx.fillStyle = "rgba(255, 224, 116, 0.16)";
         sctx.fillRect(Math.round(i * cellW) + 1, 1, Math.round(cellW) - 2, sh - 2);
       }
-      sctx.drawImage(img, fIdx * info.frameWidth, 0, info.frameWidth, info.frameHeight, fx, fy, fw, fh);
+      const fsx = (fIdx % cols) * info.frameWidth;
+      const fsy = Math.floor(fIdx / cols) * info.frameHeight;
+      sctx.drawImage(img, fsx, fsy, info.frameWidth, info.frameHeight, fx, fy, fw, fh);
       sctx.strokeStyle = i === this.frameOffset ? "#ffe074" : "#3b2c4a";
       sctx.lineWidth = i === this.frameOffset ? 2 : 1;
       sctx.strokeRect(Math.round(i * cellW) + 1, 1, Math.round(cellW) - 2, sh - 2);

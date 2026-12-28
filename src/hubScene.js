@@ -1,41 +1,41 @@
 /**
- * V4 Hi-Bit Pure Pixel Interactive Workshop Hub (640x360 V4 / 320x180 V3 fallback + 1280x720 crisp HD UI!)
- * Complete Day <-> Night Looping Flow:
- *   1. MORNING WAKE-UP (Daytime, Sunlit Window): Kaela wakes up from Bed (Coat OFF!) and receives a Sword Request!
- *   2. CAPSTOCK (Outdoor Coat Rule): Must put on her Long Coat before going out the Front Door to mine!
- *   3. FRONT DOOR (Daytime-Only): Unlocked during Daytime -> skips directly into 2D Cave Mining ("Time to Explore!")
- *      for the requested sword's Biome! Padlocked at Nighttime!
- *   4. RETURN HOME AT NIGHTTIME: Window shows starry moonlit sky, Door is locked, Forge roars bright orange!
- *   5. ANVIL & FORGE: Craft the requested Sword ("The Blacksmith's Apprentice") using the mined ores!
- *   6. SLEEP IN BED (Coat OFF only!): Hang coat on Capstock -> sleep -> wake up next Morning to the next Sword Request!
- *
- * Also features:
- *   - "EXPLODE SOON" Retro Monitor + Pemaloe Penguin: cycle Sword Commission or toggle Full 4-Sword Gauntlet!
- *   - Floating Galon-chan (Ga-chan!) & Trophy Sword Rack: toggle Practice Mode & watch your forged collection grow!
+ * Pure 16-Bit V3 Retro Interactive Workshop Hub (320x180 pixel canvas + 1280x720 crisp HD UI!)
+ * Lore & Daily Loop:
+ *   Kaela Kovalskia, the legendary Blacksmith living peacefully in her home & workshop.
+ *   - 4-Quarter Daily Cap: 3/4 Active Slots (Mining or Forging in any order!) + 1/4 Mandatory Sleep!
+ *     * Slot 0 (Morning) -> Slot 1 (Afternoon) -> Slot 2 (Night) -> Slot 3 (Bedtime: must hang Coat & Sleep!)
+ *   - 6 Interactive Stations:
+ *     1. Cozy Bed          -> Take 1/4 Sleep (Coat OFF required) -> advances to Next Morning & rolls 2-4 fresh Orders!
+ *     2. Capstock          -> Put On / Hang Up Long Coat (required outdoors to enter Mines, must be OFF to sleep!)
+ *     3. Front Door        -> Choose 1 Mine per Session (Overworld Mineshaft / Deepslate Caverns / The Nether!)
+ *     4. Request Board     -> Open Workshop Ledger (Active Orders up to 8, Chest & Stock, Backpack & Forge Upgrades Shop!)
+ *     5. Galon-chan & Rack -> Toggle Practice Mode, Greet Galon-chan & view Forged Gear Trophy Rack!
+ *     6. Anvil & Forge     -> Open Forge Queue Planner (pick 1..maxForge items in order; 5-8 unlocks 2x Rush Tempo!)
  */
 import { ParticleSystem } from "./particles.js";
-import { BEAT_SEC, SWORDS } from "./beatmap.js";
+import { BEAT_SEC } from "./beatmap.js";
+import { ACTIONS_PER_DAY, getDayPhaseMeta, getGearMeta } from "./gameData.js";
 
 const STATIONS = [
-  { id: "bed",      x: 40,  minX: 16,  maxX: 68,  promptY: 84, label: "COZY BED",               action: "SPACE  •  Sleep" },
-  { id: "capstock", x: 88,  minX: 69,  maxX: 103, promptY: 78, label: "CAPSTOCK (COAT STAND)",  action: "SPACE  •  Put On Coat" },
-  { id: "door",     x: 124, minX: 104, maxX: 144, promptY: 56, label: "WORKSHOP FRONT DOOR",    action: "SPACE  •  Go Mining!" },
-  { id: "monitor",  x: 164, minX: 145, maxX: 184, promptY: 88, label: "REQUEST BOARD & PEMALOE", action: "SPACE  •  Next Request" },
+  { id: "bed",      x: 40,  minX: 16,  maxX: 68,  promptY: 84, label: "COZY BED",                 action: "SPACE  •  Sleep (1/4 Day)" },
+  { id: "capstock", x: 88,  minX: 69,  maxX: 103, promptY: 78, label: "CAPSTOCK (COAT STAND)",    action: "SPACE  •  Put On Coat" },
+  { id: "door",     x: 124, minX: 104, maxX: 144, promptY: 56, label: "WORKSHOP FRONT DOOR",      action: "SPACE  •  Choose Mine!" },
+  { id: "monitor",  x: 164, minX: 145, maxX: 184, promptY: 88, label: "ORDERS, CHEST & SHOP",     action: "SPACE  •  Open Ledger" },
   { id: "galon",    x: 202, minX: 185, maxX: 218, promptY: 46, label: "TROPHY RACK & GALON-CHAN", action: "SPACE  •  Practice / Greet" },
-  { id: "anvil",    x: 246, minX: 219, maxX: 280, promptY: 94, label: "ANVIL & FORGE",          action: "SPACE  •  Start Forging!" },
+  { id: "anvil",    x: 246, minX: 219, maxX: 280, promptY: 94, label: "ANVIL & FORGE",            action: "SPACE  •  Plan Forge Queue!" },
 ];
 
 const SLEEP_QUIPS = [
-  "No sleep... just a quick nap until tomorrow morning's grind...",
-  "GSH... Get Some Help (and a cozy nap until sunrise)...",
-  "Dreaming of Ancient Debris and perfect anvil clanks...",
+  "Even a legendary blacksmith takes her 1/4 rest... Zzz...",
+  "No sleep? Nah — 1/4 nap keeps the hammer clanks crispy!",
+  "Dreaming of Ancient Debris veins and S-Rank tips...",
   "Zzz... clank... clank... mine... torch... tssss...",
 ];
 
 const GALON_QUIPS = [
-  "Galon-chan reminds you: stay hydrated while mining & forging!",
-  "Ga-chan bobs happily! *glug glug*",
-  "Don't miss beats or Galon-chan's water turns red!",
+  "Galon-chan reminds you: check the Order Board before picking a Mine!",
+  "Ga-chan bobs happily! Upgrade your Backpack so rare ores fit!",
+  "Don't miss beats or Galon-chan's water turns crimson red!",
 ];
 
 export class HubScene {
@@ -44,7 +44,6 @@ export class HubScene {
     this.particles = new ParticleSystem();
     this.time = 0;
 
-    // Kaela Hub position in canonical 320x180 virtual coordinates
     this.x = 46;
     this.y = 88;
     this.facing = 1;
@@ -53,7 +52,7 @@ export class HubScene {
     this.idleQuirkTimer = 4.5;
     this.quirkKind = 0;
 
-    this.walkSpeed = 72;
+    this.walkSpeed = 76;
     this.footstepAccum = 0;
     this.emberAccum = 0;
 
@@ -70,11 +69,12 @@ export class HubScene {
     this.sleepQuipIdx = 0;
 
     this.transitionTimer = 0;
-    this.transitionTarget = null; // "mining" | "forge" | "gauntlet"
+    this.transitionTarget = null; // "mining" | "forge"
+    this.transitionPayload = null;
     this.transitionActive = false;
 
-    this.morningSlipTimer = 0; // Crisp Morning Commission Slip banner!
-    this.sleepAdvancesDay = false;
+    this.morningSlipTimer = 0;
+    this.morningSlipSummary = "";
   }
 
   enter(fromStageResult = null, isFreshMorningWake = false) {
@@ -82,6 +82,7 @@ export class HubScene {
     this.stateTime = 0;
     this.transitionActive = false;
     this.transitionTarget = null;
+    this.transitionPayload = null;
     this.transitionTimer = 0;
     this.clickTargetX = null;
     this.clickStation = null;
@@ -89,71 +90,115 @@ export class HubScene {
     this.galonMood = "calm";
     this.galonMoodTimer = 0;
 
-    const req = SWORDS[this.app.activeRequestSwordId];
+    const slotsLeft = this.app.getActionsLeft();
+    const orderCount = this.app.state.orders.length;
 
     if (isFreshMorningWake) {
-      // Begin Day waking up from Bed in sunlit Morning (Coat OFF!)
       this.x = 46;
       this.facing = 1;
       this.state = "bed_wake";
       this.stateTime = 0;
       this.morningSlipTimer = 6.2;
+      this.morningSlipSummary = `${orderCount} Active Order${orderCount === 1 ? "" : "s"} on the Board  •  3/4 Active Slots Ready!`;
       this.galonMood = "happy";
       this.galonMoodTimer = 3.0;
       this.showBubble(
-        `Day ${this.app.dayNumber} Morning! New Request: ${req.name} — grab your Coat at the Capstock & exit the Door to mine!`,
+        `Day ${this.app.state.dayNumber} Morning! Check the Order Board (${orderCount} orders), grab your Coat & pick a Mine!`,
         6.0
       );
       return;
     }
 
     if (fromStageResult && fromStageResult.stage === "mining") {
-      // Returned home from Cave Mining -> Now it's NIGHTTIME!
       this.x = 124;
       this.facing = 1;
       this.galonMood = fromStageResult.rank === "C" ? "angry" : "happy";
-      this.galonMoodTimer = 3.5;
+      this.galonMoodTimer = 3.2;
       this.particles.spawnSparkles(124, 110, 12, 34, 24);
-      this.showBubble(
-        `Back home by Nightfall with ${fromStageResult.totalOres} ores! Door's locked — head to the Anvil to forge the ${req.name}!`,
-        5.8
-      );
-      return;
-    }
-
-    if (fromStageResult && fromStageResult.stage === "forge") {
-      // Returned from Forging at Night!
-      this.x = 236;
-      this.facing = -1;
-      if (fromStageResult.rank === "S") {
-        this.galonMood = "happy";
-        this.galonMoodTimer = 4.0;
-        this.particles.spawnSparkles(202, 72, 16, 48, 26);
+      if (slotsLeft <= 0) {
         this.showBubble(
-          `Masterwork ${fromStageResult.swordName}! Hang up your coat & sleep in Bed to start Day ${this.app.dayNumber + 1}!`,
-          5.6
+          `Stored ${fromStageResult.bagCount} ores (${fromStageResult.bagSummaryText})! 3/4 day spent — hang up your Coat & take your 1/4 Sleep!`,
+          6.2
         );
-      } else if (fromStageResult.rank === "C") {
-        this.galonMood = "angry";
-        this.galonMoodTimer = 3.0;
-        this.showBubble("Get Some Help... hang up your coat & rest in Bed for tomorrow's shift!", 5.0);
       } else {
-        this.galonMood = "happy";
-        this.galonMoodTimer = 2.8;
         this.showBubble(
-          `${fromStageResult.swordName} forged! Hang your coat on the Capstock & sleep in Bed for Day ${this.app.dayNumber + 1}.`,
-          5.2
+          `Stored ${fromStageResult.bagCount} ores (${fromStageResult.bagSummaryText})! ${slotsLeft} action${slotsLeft === 1 ? "" : "s"} left — Mine again or head to the Anvil!`,
+          5.8
         );
       }
       return;
     }
 
-    this.x = 124;
+    if (fromStageResult && fromStageResult.stage === "forge") {
+      this.x = 236;
+      this.facing = -1;
+      this.galonMood = fromStageResult.rank === "C" ? "angry" : "happy";
+      this.galonMoodTimer = 3.4;
+      if (fromStageResult.forgedCount > 0) {
+        this.particles.spawnSparkles(202, 72, 16, 48, 26);
+      }
+      const coinNote = fromStageResult.totalCoinsEarned > 0 ? ` Earned +${fromStageResult.totalCoinsEarned}c!` : "";
+      if (slotsLeft <= 0) {
+        this.showBubble(
+          `Forged ${fromStageResult.forgedCount}/${fromStageResult.targetCount} gear!${coinNote} 3/4 day done — hang your Coat & Sleep in Bed!`,
+          6.0
+        );
+      } else {
+        this.showBubble(
+          `Forged ${fromStageResult.forgedCount}/${fromStageResult.targetCount} gear!${coinNote} ${slotsLeft} action${slotsLeft === 1 ? "" : "s"} left today.`,
+          5.4
+        );
+      }
+      return;
+    }
+
+    this.x = 160;
     this.facing = 1;
-    this.showBubble(`Day ${this.app.dayNumber} (${this.app.timeOfDay === "day" ? "Morning" : "Night"}) — Active Request: ${req.name}.`, 4.2);
+    const phase = getDayPhaseMeta(this.app.state.slotsUsed);
+    this.showBubble(
+      phase.tired
+        ? `Day ${this.app.state.dayNumber} Bedtime — 3/4 actions spent! Hang Coat & sleep in Bed for Day ${this.app.state.dayNumber + 1}.`
+        : `Day ${this.app.state.dayNumber} (${phase.label}) — ${slotsLeft}/${ACTIONS_PER_DAY} actions left • ${orderCount} orders waiting.`,
+      4.5
+    );
   }
 
-  showBubble(text, dur = 3.6) {
+  beginMineExit(mineId) {
+    if (this.transitionActive) return;
+    this.clickTargetX = null;
+    this.clickStation = null;
+    this.x = 124;
+    this.facing = 1;
+    this.state = "door_exit";
+    this.stateTime = 0;
+    this.transitionTarget = "mining";
+    this.transitionPayload = mineId;
+    this.app.audio.playDoorOpen();
+    this.galonMood = "happy";
+    this.galonMoodTimer = 2.0;
+    this.particles.spawnSparkles(124, 96, 12, 30, 36);
+    this.showBubble(`Heading out to ${mineId.toUpperCase()}! Watch the Fog-of-War!`, 2.0);
+  }
+
+  beginForgeLaunch(queue) {
+    if (this.transitionActive) return;
+    this.clickTargetX = null;
+    this.clickStation = null;
+    this.x = 236;
+    this.facing = 1;
+    this.state = "forge_prep";
+    this.stateTime = 0;
+    this.transitionTarget = "forge";
+    this.transitionPayload = queue;
+    this.galonMood = "happy";
+    this.galonMoodTimer = 2.0;
+    this.app.audio.playHammerClank("perfect");
+    this.particles.spawnSparks(246, 118, 12, "perfect");
+    const rushNote = queue.length > 4 ? " (2× RUSH!)" : "";
+    this.showBubble(`Firing up the Forge for ${queue.length} piece${queue.length === 1 ? "" : "s"}${rushNote}!`, 1.8);
+  }
+
+  showBubble(text, dur = 3.8) {
     this.bubbleText = text;
     this.bubbleTimer = dur;
   }
@@ -170,58 +215,59 @@ export class HubScene {
   }
 
   getGoalSummary() {
-    const isDay = this.app.timeOfDay === "day";
-    const req = SWORDS[this.app.activeRequestSwordId];
-    if (isDay) {
+    const slotsLeft = this.app.getActionsLeft();
+    const orders = this.app.state.orders;
+    if (slotsLeft <= 0) {
       return this.app.wearingCoat
-        ? `Goal: Exit Front Door -> Mine ${req.biomeName}!`
-        : "Goal: Grab Coat at Capstock -> Exit Front Door!";
+        ? "3/4 Day Done! Hang Coat on Capstock → Take 1/4 Sleep in Bed!"
+        : `3/4 Day Done! Sleep in Bed (1/4) to start Day ${this.app.state.dayNumber + 1}!`;
     }
-    if (!this.app.forgedToday) {
-      return `Goal: Forge ${req.name} at the Anvil!`;
+    const craftableOrders = orders.filter((o) => this.app.canCraftOrder(o)).length;
+    if (craftableOrders > 0) {
+      return `${slotsLeft}/${ACTIONS_PER_DAY} Actions Left • ${craftableOrders} Order${craftableOrders === 1 ? "" : "s"} Ready at Anvil!`;
     }
-    return this.app.wearingCoat
-      ? "Goal: Hang Coat on Capstock -> Sleep in Bed!"
-      : `Goal: Sleep in Bed for Day ${this.app.dayNumber + 1}!`;
+    if (!this.app.wearingCoat) {
+      return `${slotsLeft}/${ACTIONS_PER_DAY} Actions Left • Check Orders, Wear Coat & Mine!`;
+    }
+    return `${slotsLeft}/${ACTIONS_PER_DAY} Actions Left • Exit Front Door to pick a Mine!`;
   }
 
   getPrimaryActionMeta() {
     if (this.state === "sleeping") {
-      return { sub: "COZY BED", main: "WAKE UP!", tone: "ready-gold" };
+      return { sub: "1/4 SLEEP", main: "WAKE UP!", tone: "ready-gold" };
     }
     const st = this.getActiveStation();
     if (!st) {
       return { sub: "WORKSHOP", main: "EMOTE", tone: "" };
     }
-    const isDay = this.app.timeOfDay === "day";
-    const req = SWORDS[this.app.activeRequestSwordId];
+    const tired = this.app.getActionsLeft() <= 0;
     if (st.id === "bed") {
       if (this.app.wearingCoat) return { sub: "COZY BED", main: "HANG COAT 1ST", tone: "" };
-      return { sub: "COZY BED", main: isDay ? "QUICK NAP" : `SLEEP TO DAY ${this.app.dayNumber + 1}`, tone: "ready-gold" };
+      return { sub: "1/4 SLEEP", main: `SLEEP → DAY ${this.app.state.dayNumber + 1}`, tone: "ready-gold" };
     }
     if (st.id === "capstock") {
       return { sub: "CAPSTOCK", main: this.app.wearingCoat ? "HANG COAT" : "WEAR COAT", tone: "ready-gold" };
     }
     if (st.id === "door") {
-      if (!isDay) return { sub: "FRONT DOOR", main: "LOCKED (NIGHT)", tone: "" };
+      if (tired) return { sub: "FRONT DOOR", main: "TOO TIRED!", tone: "" };
       if (!this.app.wearingCoat) return { sub: "FRONT DOOR", main: "NEED COAT!", tone: "" };
-      return { sub: "FRONT DOOR", main: "GO MINING!", tone: "ready-cyan" };
+      return { sub: "FRONT DOOR", main: "CHOOSE MINE!", tone: "ready-cyan" };
     }
     if (st.id === "monitor") {
-      return { sub: "REQUEST BOARD", main: "NEXT ORDER", tone: "ready-gold" };
+      return { sub: "LEDGER & SHOP", main: `ORDERS (${this.app.state.orders.length}/8)`, tone: "ready-gold" };
     }
     if (st.id === "galon") {
       return { sub: "GALON-CHAN", main: "GREET / PRAC", tone: "ready-cyan" };
     }
     if (st.id === "anvil") {
-      if (isDay && !this.app.minedToday) return { sub: "ANVIL & FORGE", main: "MINE 1ST", tone: "" };
-      return { sub: "ANVIL & FORGE", main: `FORGE ${req.name.split(" ")[0].toUpperCase()}!`, tone: "ready-gold" };
+      if (tired) return { sub: "ANVIL & FORGE", main: "TOO TIRED!", tone: "" };
+      return { sub: "ANVIL & FORGE", main: "FORGE QUEUE!", tone: "ready-gold" };
     }
     return { sub: st.label, main: "INTERACT", tone: "" };
   }
 
   triggerPrimaryAction() {
-    if (this.transitionActive) return;
+    if (this.transitionActive || this.app.hasOpenModal()) return;
     if (this.state === "sleeping") {
       this._wakeFromBed();
       return;
@@ -234,26 +280,8 @@ export class HubScene {
     else this.triggerQuirk();
   }
 
-  triggerGauntlet() {
-    if (this.transitionActive) return;
-    if (this.state === "sleeping") {
-      this._wakeFromBed();
-      return;
-    }
-    if (this.state !== "idle" && this.state !== "walk" && this.state !== "quirk") return;
-    this.clickTargetX = null;
-    this.clickStation = null;
-    this.x = 236;
-    this.facing = 1;
-    this.state = "forge_prep";
-    this.stateTime = 0;
-    this.transitionTarget = "gauntlet";
-    this.app.audio.playHammerClank("perfect");
-    this.showBubble("Launching Full 4-Sword Forge Gauntlet!", 1.8);
-  }
-
   goToStation(stationId) {
-    if (this.transitionActive) return;
+    if (this.transitionActive || this.app.hasOpenModal()) return;
     if (this.state === "sleeping") {
       this._wakeFromBed();
       return;
@@ -281,8 +309,9 @@ export class HubScene {
       this.app.openSpriteViewer();
       return;
     }
-    if (code === "KeyG" && (this.state === "idle" || this.state === "walk")) {
-      this.triggerGauntlet();
+    if (code === "KeyO" || code === "KeyB") {
+      this.app.audio.playUISelect(true);
+      this.app.openLedgerModal("orders");
       return;
     }
     if (code === "KeyQ" && (this.state === "idle" || this.state === "quirk")) {
@@ -310,7 +339,7 @@ export class HubScene {
   }
 
   handlePointerDown(px, py) {
-    if (this.transitionActive) return;
+    if (this.transitionActive || this.app.hasOpenModal()) return;
 
     if (this.state === "sleeping") {
       this._wakeFromBed();
@@ -324,9 +353,9 @@ export class HubScene {
     let targetStation = null;
     if (py >= 28) {
       if (px <= 68) {
-        targetStation = STATIONS[0]; // Forgiving full left Bed zone
+        targetStation = STATIONS[0];
       } else if (px >= 219) {
-        targetStation = STATIONS[5]; // Forgiving full right Anvil & Furnace zone
+        targetStation = STATIONS[5];
       } else {
         for (const s of STATIONS) {
           if (px >= s.minX && px <= s.maxX) {
@@ -348,7 +377,7 @@ export class HubScene {
   }
 
   handlePointerDrag(px) {
-    if (this.transitionActive) return;
+    if (this.transitionActive || this.app.hasOpenModal()) return;
     if (["sleeping", "bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) {
       return;
     }
@@ -361,20 +390,16 @@ export class HubScene {
     this.stateTime = 0;
     this.app.audio.playUISelect(true);
 
-    if (this.sleepAdvancesDay) {
-      this.sleepAdvancesDay = false;
-      this.app.advanceToNextMorning();
-      const req = SWORDS[this.app.activeRequestSwordId];
-      this.morningSlipTimer = 6.0;
-      this.galonMood = "happy";
-      this.galonMoodTimer = 3.0;
-      this.showBubble(
-        `Good morning! Day ${this.app.dayNumber} Request: ${req.name} — grab your Coat & head out the Front Door!`,
-        5.8
-      );
-    } else {
-      this.showBubble("Alright, no sleep! Back to grinding!", 2.8);
-    }
+    const report = this.app.advanceToNextMorning();
+    this.morningSlipTimer = 6.2;
+    const expNote = report.expiredCount > 0 ? `  •  ${report.expiredCount} expired` : "";
+    this.morningSlipSummary = `+${report.addedCount} New Order${report.addedCount === 1 ? "" : "s"}${expNote}  •  Total: ${this.app.state.orders.length}/8`;
+    this.galonMood = "happy";
+    this.galonMoodTimer = 3.0;
+    this.showBubble(
+      `Good morning, Day ${this.app.state.dayNumber}! +${report.addedCount} new requests on the board (${this.app.state.orders.length}/8 total). 3/4 action slots ready!`,
+      5.8
+    );
   }
 
   triggerQuirk() {
@@ -394,11 +419,9 @@ export class HubScene {
   interactWith(station) {
     this.clickTargetX = null;
     this.clickStation = null;
-    const isDay = this.app.timeOfDay === "day";
-    const req = SWORDS[this.app.activeRequestSwordId];
+    const tired = this.app.getActionsLeft() <= 0;
 
     if (station.id === "bed") {
-      // Cannot wear coat while asleep!
       if (this.app.wearingCoat) {
         this.app.audio.playUISelect(false);
         this.galonMood = "surprised";
@@ -411,13 +434,10 @@ export class HubScene {
       this.facing = -1;
       this.state = "bed_enter";
       this.stateTime = 0;
-      this.sleepAdvancesDay = !isDay; // Sleeping at Nighttime advances cleanly into Next Sunlit Morning!
       this.app.audio.playUISelect(false);
       this.showBubble(
-        this.sleepAdvancesDay
-          ? `Sleeping until Day ${this.app.dayNumber + 1} sunrise... press SPACE to wake up!`
-          : SLEEP_QUIPS[this.sleepQuipIdx % SLEEP_QUIPS.length],
-        5.0
+        `${SLEEP_QUIPS[this.sleepQuipIdx % SLEEP_QUIPS.length]} (Tap/SPACE to wake up on Day ${this.app.state.dayNumber + 1}!)`,
+        5.5
       );
       this.sleepQuipIdx++;
     } else if (station.id === "capstock") {
@@ -428,16 +448,12 @@ export class HubScene {
       this.app.audio.playUISelect(true);
       this.particles.spawnSparkles(88, 114, 7, 22, 28);
     } else if (station.id === "door") {
-      // FRONT DOOR: Unlocked ONLY during Daytime AND requires Coat ON (per A3)!
-      if (!isDay) {
+      if (tired) {
         this.app.audio.playDoorLocked();
-        this.galonMood = "surprised";
-        this.galonMoodTimer = 2.0;
-        this.particles.spawnText("LOCKED AT NIGHT!", 124, 62, "#ff7888");
-        this.showBubble(
-          `Front Door is locked at Nighttime! Forge the ${req.name} at the Anvil, then sleep until morning.`,
-          4.5
-        );
+        this.galonMood = "angry";
+        this.galonMoodTimer = 2.4;
+        this.particles.spawnText("NEED 1/4 SLEEP!", 124, 62, "#ff7888");
+        this.showBubble("3/4 daily actions used! Kaela needs her 1/4 sleep — hang up the coat & hit the Bed!", 4.8);
         return;
       }
       if (!this.app.wearingCoat) {
@@ -445,67 +461,40 @@ export class HubScene {
         this.galonMood = "surprised";
         this.galonMoodTimer = 2.4;
         this.particles.spawnText("PUT ON COAT FIRST!", 106, 68, "#ff9b54");
-        this.showBubble(
-          "Chilly in the caves — grab my long coat from the Capstock right beside the door first!",
-          4.6
-        );
+        this.showBubble("Chilly in the mines (and hot in the Nether!) — grab my long coat from the Capstock first!", 4.6);
         return;
       }
-      // Daytime + Coat ON -> Open Front Door & Head straight into 2D Cave Mining!
-      this.x = 124;
-      this.facing = 1;
-      this.state = "door_exit";
-      this.stateTime = 0;
-      this.transitionTarget = "mining";
-      this.app.audio.playDoorOpen();
-      this.galonMood = "happy";
-      this.galonMoodTimer = 2.0;
-      this.particles.spawnSparkles(124, 96, 12, 30, 36);
-      this.showBubble(`Time to explore ${req.biomeName}! Mining ores for ${req.name}!`, 2.0);
+      this.app.audio.playUISelect(true);
+      this.app.openMineModal();
     } else if (station.id === "monitor") {
-      // Bookshelf + Pemaloe + "EXPLODE SOON" Commission Terminal!
       this.pemaloeHop = 0.78;
-      this.app.cycleSwordRequest();
-      const nextReq = SWORDS[this.app.activeRequestSwordId];
       this.app.audio.playUISelect(true);
       this.particles.spawnSparkles(162, 108, 8, 20, 18);
-      this.morningSlipTimer = 4.2;
-      this.showBubble(
-        `Commission switched -> ${nextReq.name} (${nextReq.biomeName})! Pemaloe cheers you on! [G] Full 4-Sword Gauntlet`,
-        4.6
-      );
+      this.app.openLedgerModal("orders");
     } else if (station.id === "galon") {
       this.app.settings.practiceMode = !this.app.settings.practiceMode;
       this.app.saveSettings();
       this.app.updateToolbarUI();
       this.app.audio.playUISelect(this.app.settings.practiceMode);
-      this.galonMood = this.galonQuipIdx % 3 === 2 ? "angry" : "happy";
+      this.galonMood = tired ? "angry" : (this.galonQuipIdx % 3 === 2 ? "angry" : "happy");
       this.galonMoodTimer = 2.6;
       this.particles.spawnSparkles(202, 92, 8, 34, 22);
-      const q = GALON_QUIPS[this.galonQuipIdx % GALON_QUIPS.length];
+      const q = tired
+        ? "Ga-chan says: 3/4 day is over! Hang up your coat & take your 1/4 sleep!"
+        : GALON_QUIPS[this.galonQuipIdx % GALON_QUIPS.length];
       this.galonQuipIdx++;
-      this.showBubble(`Practice Mode ${this.app.settings.practiceMode ? "ON" : "OFF"}!  —  ${q}`, 3.8);
+      this.showBubble(`Practice Mode ${this.app.settings.practiceMode ? "ON" : "OFF"}!  —  ${q}`, 4.0);
     } else if (station.id === "anvil") {
-      if (isDay && !this.app.minedToday) {
-        // Gentle Day -> Mine -> Night -> Forge loop reminder!
-        this.app.audio.playUISelect(false);
-        this.particles.spawnText("MINE ORES FIRST!", 242, 86, "#ffe074");
-        this.showBubble(
-          `Need fresh ${req.biomeName} ores first! Put on your coat & head out the Front Door! (Or press G for 4-Sword Gauntlet)`,
-          4.8
-        );
+      if (tired) {
+        this.app.audio.playDoorLocked();
+        this.galonMood = "angry";
+        this.galonMoodTimer = 2.4;
+        this.particles.spawnText("NEED 1/4 SLEEP!", 242, 84, "#ff7888");
+        this.showBubble("Arms are tired after 3/4 shifts! Hang up your coat & sleep in Bed to recharge for tomorrow.", 4.8);
         return;
       }
-      this.x = 236;
-      this.facing = 1;
-      this.state = "forge_prep";
-      this.stateTime = 0;
-      this.transitionTarget = "forge";
-      this.galonMood = "happy";
-      this.galonMoodTimer = 2.0;
-      this.app.audio.playHammerClank("perfect");
-      this.particles.spawnSparks(246, 118, 12, "perfect");
-      this.showBubble(`Time to forge the ${req.name}! Let's hit the beat.`, 1.8);
+      this.app.audio.playUISelect(true);
+      this.app.openForgeModal();
     }
   }
 
@@ -520,39 +509,38 @@ export class HubScene {
     }
     if (this.bubbleTimer > 0) this.bubbleTimer = Math.max(0, this.bubbleTimer - dt);
 
-    const isDay = this.app.timeOfDay === "day";
+    const phase = getDayPhaseMeta(this.app.state.slotsUsed);
     this.emberAccum += dt;
-    if (this.emberAccum > (isDay ? 0.55 : 0.22)) {
+    if (this.emberAccum > (phase.isDay ? 0.55 : 0.22)) {
       this.emberAccum = 0;
-      this.particles.spawnEmber(288, 104, isDay ? 0.45 : 0.95);
+      this.particles.spawnEmber(288, 104, phase.isDay ? 0.45 : 0.95);
     }
     this.particles.update(dt);
 
     if (this.transitionActive) {
       this.transitionTimer += dt;
-      if (this.transitionTimer >= 0.52) {
+      if (this.transitionTimer >= 0.50) {
         const tgt = this.transitionTarget;
+        const payload = this.transitionPayload;
         this.transitionActive = false;
         this.transitionTarget = null;
-        if (tgt === "mining") this.app.startMiningStage(this.app.activeRequestSwordId);
-        else if (tgt === "gauntlet") this.app.startForgeStage(null);
-        else this.app.startForgeStage(this.app.activeRequestSwordId);
+        this.transitionPayload = null;
+        if (tgt === "mining") this.app.startMiningStage(payload);
+        else if (tgt === "forge") this.app.startForgeStage(payload);
       }
       return;
     }
 
     if (this.state === "coat_swap") {
-      if (this.stateTime >= 0.42) {
+      if (this.stateTime >= 0.40) {
         this.app.wearingCoat = !this.app.wearingCoat;
         this.app.updateToolbarUI();
         this.galonMood = "happy";
         this.galonMoodTimer = 2.2;
         this.showBubble(
           this.app.wearingCoat
-            ? (isDay
-                ? "Long coat ON! Galon-chan matched too — the Front Door is ready for Cave Mining!"
-                : "Long coat ON! Galon-chan put on her matching mini coat too.")
-            : "Hung the coat back on the Capstock — ready to smith or sleep!",
+            ? "Long coat ON! Galon-chan matched too — Front Door is ready to pick a Mine!"
+            : "Hung the coat back on the Capstock — comfy for forging or sleeping!",
           3.8
         );
         this.state = "idle";
@@ -571,7 +559,7 @@ export class HubScene {
       return;
     }
     if (this.state === "bed_wake") {
-      if (this.stateTime >= 0.92) {
+      if (this.stateTime >= 0.88) {
         this.state = "idle";
         this.stateTime = 0;
         this.x = 66;
@@ -580,19 +568,21 @@ export class HubScene {
       return;
     }
     if (this.state === "door_exit") {
-      if (this.stateTime >= 0.48) {
+      if (this.stateTime >= 0.46) {
         this.transitionActive = true;
         this.transitionTimer = 0;
       }
       return;
     }
     if (this.state === "forge_prep") {
-      if (this.stateTime >= 0.65) {
+      if (this.stateTime >= 0.60) {
         this.transitionActive = true;
         this.transitionTimer = 0;
       }
       return;
     }
+
+    if (this.app.hasOpenModal()) return;
 
     let moveDir = 0;
     if (keys.has("ArrowLeft") || keys.has("KeyA")) moveDir -= 1;
@@ -624,7 +614,7 @@ export class HubScene {
       this.x = Math.max(28, Math.min(264, this.x + moveDir * this.walkSpeed * dt));
 
       this.footstepAccum += dt;
-      if (this.footstepAccum >= 0.30) {
+      if (this.footstepAccum >= 0.28) {
         this.footstepAccum = 0;
         this.app.audio.playFootstep();
       }
@@ -647,56 +637,66 @@ export class HubScene {
     }
   }
 
-  /** Render pure pixel art Workshop Hub (640x360 V4 Hi-Bit OR 320x180 V3 Retro!) */
+  /** Render pure pixel art Workshop Hub (320x180 V3 Retro!) */
   render(ctx) {
     const sprites = this.app.sprites;
-    const S = sprites.pixelScale;
-    const isDay = this.app.timeOfDay === "day";
+    const phase = getDayPhaseMeta(this.app.state.slotsUsed);
+    const isDay = phase.isDay;
+    const tired = phase.tired;
     const coatSuffix = this.app.wearingCoat ? "coat" : "nocoat";
 
     ctx.save();
     if (this.transitionActive) {
-      const p = Math.min(1, this.transitionTimer / 0.52);
+      const p = Math.min(1, this.transitionTimer / 0.50);
       const ease = p * p * (3 - 2 * p);
       const scale = 1 + ease * 1.15;
-      const focusX = (this.transitionTarget === "mining" ? 124 : 246) * S;
-      const focusY = (this.transitionTarget === "mining" ? 96 : 114) * S;
-      ctx.translate(160 * S, 90 * S);
+      const focusX = this.transitionTarget === "mining" ? 124 : 246;
+      const focusY = this.transitionTarget === "mining" ? 96 : 114;
+      ctx.translate(160, 90);
       ctx.scale(scale, scale);
-      ctx.translate(-focusX * ease - 160 * S * (1 - ease), -focusY * ease - 90 * S * (1 - ease));
+      ctx.translate(-focusX * ease - 160 * (1 - ease), -focusY * ease - 90 * (1 - ease));
     }
 
-    // 1. Daytime Sunlit vs Nighttime Twilight Workshop Background (320x180 native V3 Retro!)
+    // 1. Morning/Afternoon Sunlit vs Night/Bedtime Moonlit Background
     const bgKey = isDay ? "workshop_hub_bg_day" : "workshop_hub_bg_night";
     sprites.drawFrame(ctx, bgKey, 0, 0, 0);
 
-    // 2. Workshop Front Door (Frame 0 = Daytime Unlocked, Frame 1 = Swung Ajar, Frame 2 = Nighttime Padlocked!)
-    const doorFrame = !isDay ? 2 : (this.state === "door_exit" || (this.transitionActive && this.transitionTarget === "mining") ? 1 : 0);
+    // Subtle warm golden afternoon wash on Slot 1!
+    if (phase.tint === "afternoon") {
+      ctx.fillStyle = "rgba(255, 168, 72, 0.11)";
+      ctx.fillRect(0, 0, 320, 180);
+    }
+
+    // 2. Workshop Front Door (0 = Unlocked, 1 = Open Exit, 2 = Padlocked when Tired/0 slots left!)
+    const doorFrame = tired
+      ? 2
+      : (this.state === "door_exit" || (this.transitionActive && this.transitionTarget === "mining") ? 1 : 0);
     sprites.drawFrame(ctx, "workshop_door", doorFrame, 105, 60);
 
-    // 3. Animated Furnace Fire (Low gentle smolder in Daytime; Roaring orange blaze at Nighttime!)
+    // 3. Animated Furnace Fire
     const fireBase = isDay ? 0 : 4;
     const fireF = fireBase + (Math.floor(this.time * (isDay ? 5 : 8)) % 4);
     sprites.drawFrame(ctx, "furnace_fire", fireF, 274, 79, { dw: 40, dh: 32 });
 
-    // 4. Wooden Capstock (Coat Stand!) — Frame 0 = Coat Hanging, Frame 1 = Empty Pegs!
+    // 4. Wooden Capstock
     const capFrame = this.app.wearingCoat ? 1 : 0;
     sprites.drawFrame(ctx, "capstock", capFrame, 72, 87);
 
-    // 5. Forged Trophy Swords displayed on wall rack!
-    const unlocked = this.app.progress.forgedSwords;
-    for (let s = 0; s < 4; s++) {
-      if (unlocked[s]) {
-        sprites.drawSword(ctx, s, 4, 198, 49 + s * 8);
-      }
+    // 5. Trophy Wall Rack: displays up to 4 recently forged gear pieces from `forgedGallery`!
+    const gallery = this.app.state.forgedGallery || [];
+    const displayGear = gallery.slice(-4);
+    for (let i = 0; i < displayGear.length; i++) {
+      const [mat, shp] = displayGear[i].split("_");
+      const meta = getGearMeta(mat, shp);
+      sprites.drawGear(ctx, meta.materialIdx, meta.shapeIdx, 4, 198, 49 + i * 8);
     }
 
-    // 6. Pemaloe Penguin Plushie on wooden stool (80 BPM bob + happy hop!)
+    // 6. Pemaloe Penguin Plushie on stool
     let pemFrame = Math.floor(this.time / BEAT_SEC) % 2;
     if (this.pemaloeHop > 0) pemFrame = 2;
     sprites.drawFrame(ctx, "pemaloe", pemFrame, 150, 104);
 
-    // 7. Floating GALON-CHAN bobbing cleanly on 80 BPM + matching Kaela's Coat state!
+    // 7. Floating GALON-CHAN
     const galSheet = `galon_${coatSuffix}`;
     const galBob = Math.round(Math.sin((this.time / BEAT_SEC) * Math.PI) * 2.2);
     let galFrame = Math.floor(this.time / BEAT_SEC) % 2;
@@ -705,7 +705,7 @@ export class HubScene {
     else if (this.galonMood === "angry") galFrame = 5 + (Math.floor(this.time * 8) % 2);
     sprites.drawFrame(ctx, galSheet, galFrame, 191, 73 + galBob);
 
-    // 8. Kaela 2025 Redebut Hub Sprite!
+    // 8. Kaela 2025 Redebut Hub Sprite
     const drawX = Math.round(this.x - 24);
     const drawY = this.y;
 
@@ -721,14 +721,14 @@ export class HubScene {
       const wf = this.stateTime < 0.36 ? 5 : this.stateTime < 0.70 ? 6 : 7;
       sprites.drawFrame(ctx, "kaela_hub_bed", wf, 36, drawY);
     } else if (this.state === "coat_swap") {
-      const cf = Math.min(3, Math.floor((this.stateTime / 0.42) * 4));
+      const cf = Math.min(3, Math.floor((this.stateTime / 0.40) * 4));
       const frame = this.app.wearingCoat ? 3 - cf : cf;
       sprites.drawFrame(ctx, "kaela_hub_coat_swap", frame, drawX, drawY);
     } else if (this.state === "door_exit") {
       const wf = Math.floor(this.stateTime * 10) % 8;
       sprites.drawFrame(ctx, `kaela_hub_walk_${coatSuffix}`, wf, drawX, drawY);
     } else if (this.state === "forge_prep") {
-      const pf = Math.min(3, Math.floor((this.stateTime / 0.65) * 4));
+      const pf = Math.min(3, Math.floor((this.stateTime / 0.60) * 4));
       sprites.drawFrame(ctx, `kaela_hub_prep_${coatSuffix}`, pf, drawX, drawY);
     } else if (this.state === "walk") {
       const wf = Math.floor(this.stateTime * 10) % 8;
@@ -742,34 +742,39 @@ export class HubScene {
       sprites.drawFrame(ctx, `kaela_hub_idle_${coatSuffix}`, idf, drawX, drawY);
     }
 
-    // 9. Pure Pixel Particles (embers, sparks, sparkles)
+    // Little sleepy Zzz bubble above Kaela when 3/4 day is spent and she's walking around!
+    if (tired && this.state !== "sleeping" && this.state !== "bed_enter") {
+      const zf = Math.floor(this.time * 2.5) % 4;
+      sprites.drawFrame(ctx, "zzz_fx", zf, Math.round(this.x + 6), drawY - 4);
+    }
+
     this.particles.renderPixels(ctx);
 
     if (this.transitionActive) {
-      const fade = Math.max(0, (this.transitionTimer - 0.26) / 0.26);
+      const fade = Math.max(0, (this.transitionTimer - 0.25) / 0.25);
       ctx.fillStyle = `rgba(18, 12, 26, ${fade})`;
       ctx.fillRect(0, 0, 320, 180);
     }
     ctx.restore();
   }
 
-  /** Render razor-sharp 1280x720 UI prompts, Day/Night Commission Tracker & dialogue! */
+  /** Render razor-sharp 1280x720 UI prompts, 4-Quarter Day Clock & Dialogue! */
   renderUI(uiCtx) {
-    if (this.transitionActive) return;
+    if (this.transitionActive || this.app.hasOpenModal()) return;
 
     const compact = this.app.isCompactPortrait();
     const verb = compact ? "TAP" : "SPACE";
     this.particles.renderTextsUI(uiCtx, compact ? 1.32 : 1);
-    const isDay = this.app.timeOfDay === "day";
-    const req = SWORDS[this.app.activeRequestSwordId];
+    const phase = getDayPhaseMeta(this.app.state.slotsUsed);
+    const tired = phase.tired;
 
     // 1. Contextual Floating Station Prompt
     if (!["forge_prep", "bed_enter", "bed_wake", "coat_swap", "door_exit"].includes(this.state)) {
       if (this.state === "sleeping") {
         this._drawPromptUI(
           uiCtx, 42 * 4, 72 * 4,
-          this.sleepAdvancesDay ? `SLEEPING UNTIL DAY ${this.app.dayNumber + 1}...` : "POWER NAPPING...",
-          `${verb}  •  Wake Up!`, "#e2c8ff", compact ? 1.28 : 1
+          `1/4 SLEEP → DAY ${this.app.state.dayNumber + 1}`,
+          `${verb}  •  Wake Up Refreshed!`, "#e2c8ff", compact ? 1.28 : 1
         );
       } else {
         const st = this.getActiveStation();
@@ -781,37 +786,35 @@ export class HubScene {
               act = "Hang Coat on Capstock First!";
               accent = "#ff9b54";
             } else {
-              act = isDay ? `${verb}  •  Quick Nap` : `${verb}  •  Sleep to Day ${this.app.dayNumber + 1} Morning`;
+              act = `${verb}  •  Sleep to Day ${this.app.state.dayNumber + 1} (1/4 Rest)`;
               accent = "#e2c8ff";
             }
           } else if (st.id === "capstock") {
-            act = this.app.wearingCoat
-              ? `${verb}  •  Hang Coat Up`
-              : (isDay ? `${verb}  •  Wear Long Coat (For Caves!)` : `${verb}  •  Wear Long Coat`);
+            act = this.app.wearingCoat ? `${verb}  •  Hang Coat Up` : `${verb}  •  Wear Long Coat (For Mines!)`;
             accent = "#ff6b78";
           } else if (st.id === "door") {
-            if (!isDay) {
-              act = "LOCKED AT NIGHTTIME";
+            if (tired) {
+              act = "3/4 DAY SPENT — SLEEP FIRST!";
               accent = "#ff7888";
             } else if (!this.app.wearingCoat) {
               act = "Wear Coat at Capstock First!";
               accent = "#ff9b54";
             } else {
-              act = `${verb}  •  Explore ${req.biomeName}!`;
+              act = `${verb}  •  Choose Mine (1/4 Day)`;
               accent = "#72f2ff";
             }
           } else if (st.id === "monitor") {
-            act = `${verb}  •  Switch Commission (${req.name})`;
-            accent = req.accent;
+            act = `${verb}  •  Orders (${this.app.state.orders.length}/8) • Chest • Shop`;
+            accent = "#ffe074";
           } else if (st.id === "galon") {
             act = `${verb}  •  Practice: ${this.app.settings.practiceMode ? "ON" : "OFF"} (Greet Galon)`;
             accent = "#7de8f5";
           } else if (st.id === "anvil") {
-            if (isDay && !this.app.minedToday) {
-              act = compact ? "Mine Ores Outside First!" : "Mine Ores Outside First! (or [G] Gauntlet)";
-              accent = "#ff9b54";
+            if (tired) {
+              act = "3/4 DAY SPENT — SLEEP FIRST!";
+              accent = "#ff7888";
             } else {
-              act = `${verb}  •  Forge ${req.name}!`;
+              act = `${verb}  •  Plan Forge Queue (Max ${this.app.getMaxForgeSlots()})`;
               accent = "#ffe074";
             }
           }
@@ -820,52 +823,49 @@ export class HubScene {
       }
     }
 
-    // 2. Morning Commission Order Slip Toast (on wake-up / commission switch!)
-    if (this.morningSlipTimer > 0 && isDay) {
+    // 2. Morning Orders Slip Toast
+    if (this.morningSlipTimer > 0 && this.morningSlipSummary) {
       const alpha = Math.min(1, this.morningSlipTimer * 1.5);
       uiCtx.save();
       uiCtx.globalAlpha = alpha;
-      const bw = compact ? 660 : 540, bh = compact ? 88 : 74;
-      const bx = (1280 - bw) / 2, by = compact ? 22 : 70;
+      const bw = compact ? 680 : 560, bh = compact ? 76 : 66;
+      const bx = (1280 - bw) / 2, by = compact ? 20 : 72;
       this._roundRect(uiCtx, bx, by, bw, bh, 10);
       uiCtx.fillStyle = "rgba(22, 16, 30, 0.93)";
       uiCtx.fill();
       uiCtx.lineWidth = 2.5;
-      uiCtx.strokeStyle = req.accent;
+      uiCtx.strokeStyle = "#ffe074";
       uiCtx.stroke();
 
       uiCtx.textAlign = "center";
-      uiCtx.font = compact ? '800 16px "Segoe UI", system-ui, sans-serif' : '800 13px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = compact ? '900 18px "Segoe UI", system-ui, sans-serif' : '800 15px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = "#ffe074";
-      uiCtx.fillText(`DAY ${this.app.dayNumber} MORNING SWORD COMMISSION`, 640, by + (compact ? 22 : 18));
-      uiCtx.font = compact ? '900 24px "Segoe UI", system-ui, sans-serif' : '900 20px "Segoe UI", system-ui, sans-serif';
-      uiCtx.fillStyle = req.accent;
-      uiCtx.fillText(`${req.name.toUpperCase()}  ←  ${req.biomeName}`, 640, by + (compact ? 50 : 42));
-      uiCtx.font = compact ? '700 15px "Segoe UI", system-ui, sans-serif' : '600 13px "Segoe UI", system-ui, sans-serif';
+      uiCtx.fillText(`DAY ${this.app.state.dayNumber} MORNING LEDGER`, 640, by + (compact ? 26 : 22));
+      uiCtx.font = compact ? '700 17px "Segoe UI", system-ui, sans-serif' : '700 14px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = "#efe2f5";
-      uiCtx.fillText(`Mine: ${req.oreNames.join(" • ")}  (Grab Coat -> Exit Door!)`, 640, by + (compact ? 74 : 62));
+      uiCtx.fillText(this.morningSlipSummary, 640, by + (compact ? 54 : 46));
       uiCtx.restore();
     }
 
-    // On Mobile Portrait, the native crisp Mobile Deck renders the Phase/Goal/Dialogue & Controls directly below the stage!
+    // Mobile Portrait renders status, 4-quarter clock & dialogue in the native handheld deck below!
     if (compact) return;
 
-    // 3. Crisp Dialogue Banner at Bottom
+    // 3. Dialogue Banner at Bottom
     if (this.bubbleTimer > 0) {
       const alpha = Math.min(1, this.bubbleTimer * 2);
       uiCtx.save();
       uiCtx.globalAlpha = alpha;
-      const bw = 920, bh = 44;
+      const bw = 960, bh = 44;
       const bx = (1280 - bw) / 2, by = 656;
       this._roundRect(uiCtx, bx, by, bw, bh, 8);
       uiCtx.fillStyle = "rgba(20, 14, 28, 0.92)";
       uiCtx.fill();
       uiCtx.lineWidth = 2;
-      uiCtx.strokeStyle = isDay ? "#ffd474" : "#c88a70";
+      uiCtx.strokeStyle = phase.isDay ? "#ffd474" : "#c88a70";
       uiCtx.stroke();
 
       uiCtx.fillStyle = "#fff5e2";
-      uiCtx.font = '700 16px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = '700 15px "Segoe UI", system-ui, sans-serif';
       uiCtx.textAlign = "center";
       uiCtx.textBaseline = "middle";
       uiCtx.fillText(this.bubbleText, 640, by + bh / 2);
@@ -874,7 +874,7 @@ export class HubScene {
 
     // 4. Top-Left Controls Pill
     uiCtx.save();
-    this._roundRect(uiCtx, 16, 14, 598, 30, 6);
+    this._roundRect(uiCtx, 16, 14, 592, 30, 6);
     uiCtx.fillStyle = "rgba(18, 12, 26, 0.84)";
     uiCtx.fill();
     uiCtx.strokeStyle = "rgba(255, 224, 116, 0.38)";
@@ -886,29 +886,48 @@ export class HubScene {
     uiCtx.textAlign = "left";
     uiCtx.textBaseline = "middle";
     const coatTag = this.app.wearingCoat ? "Coat: ON" : "Coat: OFF";
-    uiCtx.fillText(`A/D Walk  •  SPACE Act  •  Q Emote  •  G 4-Sword Gauntlet  •  ${coatTag}`, 28, 29);
+    uiCtx.fillText(`A/D Walk  •  SPACE Act  •  O Orders/Shop  •  Q Emote  •  ${coatTag}`, 28, 29);
     uiCtx.restore();
 
-    // 5. Top-Right Day/Night Objective Tracker Badge!
+    // 5. Top-Right 4-Quarter Day Clock & Goal Tracker!
     uiCtx.save();
-    const ox = 858, oy = 12, ow = 406, oh = 48;
+    const ox = 804, oy = 12, ow = 460, oh = 52;
     this._roundRect(uiCtx, ox, oy, ow, oh, 8);
-    uiCtx.fillStyle = "rgba(18, 12, 26, 0.88)";
+    uiCtx.fillStyle = "rgba(18, 12, 26, 0.90)";
     uiCtx.fill();
-    uiCtx.strokeStyle = isDay ? "#80d4ff" : "#c89bff";
+    uiCtx.strokeStyle = tired ? "#ff7888" : (phase.isDay ? "#80d4ff" : "#c89bff");
     uiCtx.lineWidth = 2;
     uiCtx.stroke();
 
     uiCtx.textAlign = "left";
     uiCtx.textBaseline = "middle";
     uiCtx.font = '800 13px "Segoe UI", system-ui, sans-serif';
-    uiCtx.fillStyle = isDay ? "#80d4ff" : "#d8b4ff";
-    const phaseLabel = isDay ? `☀ DAY ${this.app.dayNumber} MORNING` : `☾ DAY ${this.app.dayNumber} NIGHT`;
-    uiCtx.fillText(`${phaseLabel}   •   ${req.name}`, ox + 14, oy + 16);
+    uiCtx.fillStyle = tired ? "#ff8896" : (phase.isDay ? "#80d4ff" : "#d8b4ff");
+    uiCtx.fillText(`${phase.icon} DAY ${this.app.state.dayNumber} ${phase.label}`, ox + 14, oy + 17);
 
-    uiCtx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+    // 4-Quarter visual pips (3 Active + 1 Sleep!)
+    const used = this.app.state.slotsUsed;
+    for (let q = 0; q < 4; q++) {
+      const px = ox + ow - 134 + q * 30;
+      const py = oy + 9;
+      uiCtx.fillStyle =
+        q === 3
+          ? (tired ? "#e2c8ff" : "#3a2b4d")
+          : (q < used ? "#4e3e5e" : "#ffe074");
+      uiCtx.fillRect(px, py, 24, 14);
+      uiCtx.strokeStyle = q === 3 ? "#c89bff" : "#ffe074";
+      uiCtx.lineWidth = 1.2;
+      uiCtx.strokeRect(px, py, 24, 14);
+      uiCtx.fillStyle = "#140e1c";
+      uiCtx.font = '900 10px "Segoe UI", system-ui, sans-serif';
+      uiCtx.textAlign = "center";
+      uiCtx.fillText(q === 3 ? "Z" : String(q + 1), px + 12, py + 8);
+    }
+
+    uiCtx.textAlign = "left";
+    uiCtx.font = '700 12.5px "Segoe UI", system-ui, sans-serif';
     uiCtx.fillStyle = "#fff5e2";
-    uiCtx.fillText(this.getGoalSummary(), ox + 14, oy + 35);
+    uiCtx.fillText(this.getGoalSummary(), ox + 14, oy + 38);
     uiCtx.restore();
   }
 

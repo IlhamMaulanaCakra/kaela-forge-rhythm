@@ -105,4 +105,12 @@ export class SpriteBank {
     const idx = Math.max(0, Math.min(3, swordId)) * 5 + Math.max(0, Math.min(4, stage));
     this.drawFrame(ctx, "swords_sheet", idx, dx, dy, opts);
   }
+
+  drawGear(ctx, materialIdx, shapeIdx, stage, dx, dy, opts = {}) {
+    const m = Math.max(0, Math.min(3, materialIdx));
+    const s = Math.max(0, Math.min(4, shapeIdx));
+    const st = Math.max(0, Math.min(4, stage));
+    const row = m * 5 + s;
+    this.drawFrame(ctx, "gear_sheet", row * 5 + st, dx, dy, opts);
+  }
 }

@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#120d18" />
-  <title>Kaela's Forge — Day &amp; Night Pure 16-Bit Pixel Rhythm Fan Game</title>
+  <title>Kaela's Forge — Pure 16-Bit Pixel Blacksmith &amp; Mining Rhythm Game</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -15,16 +15,17 @@
       <div class="brand-dot"></div>
       <div>
         <h1>KAELA'S FORGE</h1>
-        <span>Daytime Cave Mining (126 BPM) &amp; Nighttime Forging (80 BPM) • Pure 16-Bit Retro Pixel</span>
+        <span>Legendary Blacksmith Sim • MC RNG Mines (126 BPM) &amp; Queue Forging (80 BPM)</span>
       </div>
     </div>
 
     <div class="toolbar-actions">
-      <span id="hud-best" class="hud-best">Day 1 (Day) • Swords: 0/4</span>
+      <span id="hud-best" class="hud-best">Day 1 • 3/3 Actions • 0c • Orders: 3/8</span>
+      <button id="btn-ledger" class="px-btn" title="Open Orders, Ore Chest &amp; Upgrades Shop (O)">Orders &amp; Shop</button>
       <button id="btn-workshop" class="px-btn hidden" title="Return to Workshop Hub">Workshop</button>
-      <button id="btn-practice" class="px-btn active" title="Toggle Melatonin Visual Cue Rings & Timing Bar">Practice: ON</button>
+      <button id="btn-practice" class="px-btn active" title="Toggle Melatonin Visual Cue Rings &amp; Timing Bar">Practice: ON</button>
       <button id="btn-onebtn" class="px-btn active" title="Toggle 1-Button (Space) vs 2-Button (Space+X)">1-Button (Space)</button>
-      <button id="btn-sprites" class="px-btn" title="Inspect all V3 pure pixel sprite sheets & animations (V)">Sprites (V)</button>
+      <button id="btn-sprites" class="px-btn" title="Inspect all V3 pure pixel sprite sheets &amp; animations (V)">Sprites (V)</button>
       <button id="btn-help" class="px-btn" title="How to Play">How to Play</button>
     </div>
   </header>
@@ -39,16 +40,17 @@
         <div class="card">
           <h2>KAELA'S FORGE</h2>
           <p class="subtitle">
-            A cozy Melatonin-style pure 16-bit pixel rhythm fan game for Kaela Kovalskia (2025 Redebut) &amp; Galon-chan!<br />
-            Wake up in sunlit Morning, grab your Coat at the Capstock, explore 2D Minecraft-style Caves to
-            <em>Time to Explore!</em>, then return at Night to forge requested swords to
-            <em>The Blacksmith's Apprentice</em> — all with <strong>one button</strong>!
+            Kaela Kovalskia — the legendary Blacksmith living peacefully in her home &amp; workshop!<br />
+            Take daily gear orders (up to <strong>8</strong>), choose 1 Minecraft-style Mine per expedition
+            (<em>Mineshaft, Deepslate, or The Nether</em>) with Fog-of-War RNG ores, forge ordered Tools &amp; Weapons
+            (1–4 Normal or 5–8 <strong>2× Beat Rush</strong>), earn Coins for <strong>Backpack</strong> &amp;
+            <strong>Workshop</strong> upgrades, and take your <strong>1/4 Sleep</strong> each day!
           </p>
           <div class="pill-row">
-            <span class="pill"><b>Walk</b> A / D or Tap Screen</span>
+            <span class="pill"><b>3/4 Active + 1/4 Sleep</b> Daily Cap</span>
             <span class="pill"><b>Tap</b> SPACE / Click / Touch</span>
-            <span class="pill"><b>Hold → Release</b> Power Cleave / Burn</span>
-            <span class="pill"><b>V</b> Sprite Studio</span>
+            <span class="pill"><b>Hold → Release</b> Cleave / Burn</span>
+            <span class="pill"><b>O</b> Orders &amp; Shop</span>
           </div>
           <button id="btn-enter-workshop" class="px-btn primary" disabled>LOADING...</button>
           <p id="splash-status" class="status-line">Preparing pure 16-bit workshop assets...</p>
@@ -71,12 +73,12 @@
           <div class="btn-stack">
             <button id="pause-resume" class="px-btn primary">Resume (ESC)</button>
             <button id="pause-restart" class="px-btn">Restart Stage</button>
-            <button id="pause-hub" class="px-btn">Return to Workshop Hub</button>
+            <button id="pause-hub" class="px-btn">Abandon to Workshop (Refunds Slot)</button>
           </div>
         </div>
       </div>
 
-      <!-- Results Overlay (right on desktop landscape, lower deck on mobile portrait so Kaela's ending shines!) -->
+      <!-- Results Overlay -->
       <div id="results-overlay" class="overlay results-side hidden">
         <div class="card compact">
           <div class="res-header">
@@ -91,12 +93,12 @@
             <div class="res-stat"><span>Score</span><b id="res-score">0</b></div>
             <div class="res-stat"><span>Accuracy</span><b id="res-acc">100%</b></div>
             <div class="res-stat"><span>Max Combo</span><b id="res-combo">0x</b></div>
-            <div class="res-stat"><span id="res-extra-label">Swords</span><b id="res-swords">1 / 1</b></div>
+            <div class="res-stat"><span id="res-extra-label">Haul</span><b id="res-swords">0</b></div>
           </div>
+          <div id="res-details" class="res-details"></div>
           <div id="res-breakdown" class="res-breakdown"></div>
           <div class="btn-row">
-            <button id="res-replay" class="px-btn primary" style="padding: 7px 14px; font-size: 11px;">Play Again</button>
-            <button id="res-hub" class="px-btn">Workshop Hub</button>
+            <button id="res-hub" class="px-btn primary" style="padding: 8px 14px; font-size: 12px;">Back to Workshop</button>
           </div>
         </div>
       </div>
@@ -108,21 +110,22 @@
       <div id="mob-hub-panel" class="mob-panel">
         <div class="mob-status-card">
           <div class="mob-status-top">
-            <span id="mob-phase-pill" class="mob-badge day">☀ DAY 1 MORNING</span>
-            <span id="mob-coat-pill" class="mob-badge">COAT: OFF</span>
-            <span id="mob-swords-pill" class="mob-badge gold">0/4 SWORDS</span>
+            <span id="mob-phase-pill" class="mob-badge day">☀ D1 MORNING</span>
+            <span id="mob-slots-pill" class="mob-badge gold">3/3 ACT</span>
+            <span id="mob-coins-pill" class="mob-badge gold">0c</span>
+            <span id="mob-coat-pill" class="mob-badge">COAT:OFF</span>
           </div>
-          <div id="mob-goal-text" class="mob-goal-text">Goal: Grab Coat at Capstock → Exit Front Door!</div>
+          <div id="mob-goal-text" class="mob-goal-text">Check Orders, Wear Coat &amp; Choose a Mine!</div>
           <div id="mob-dialogue-box" class="mob-dialogue-box">Tap anywhere in the workshop or use the controls below!</div>
         </div>
 
         <div class="mob-stations-grid" aria-label="Quick Walk to Station">
           <button id="mob-st-bed" class="mob-station-btn" type="button" data-station="bed">Bed</button>
           <button id="mob-st-capstock" class="mob-station-btn" type="button" data-station="capstock">Coat</button>
-          <button id="mob-st-door" class="mob-station-btn" type="button" data-station="door">Door</button>
-          <button id="mob-st-monitor" class="mob-station-btn" type="button" data-station="monitor">Order</button>
+          <button id="mob-st-door" class="mob-station-btn" type="button" data-station="door">Mine</button>
+          <button id="mob-st-monitor" class="mob-station-btn" type="button" data-station="monitor">Orders</button>
           <button id="mob-st-galon" class="mob-station-btn" type="button" data-station="galon">Galon</button>
-          <button id="mob-st-anvil" class="mob-station-btn" type="button" data-station="anvil">Anvil</button>
+          <button id="mob-st-anvil" class="mob-station-btn" type="button" data-station="anvil">Forge</button>
         </div>
 
         <div class="mob-hub-controls">
@@ -136,7 +139,7 @@
           </div>
           <div class="mob-extras-row">
             <button id="mob-quirk" class="mob-btn mob-mini" type="button">Emote</button>
-            <button id="mob-gauntlet" class="mob-btn mob-mini accent" type="button">4-Sword Gauntlet</button>
+            <button id="mob-ledger-btn" class="mob-btn mob-mini accent" type="button">Orders • Chest • Shop</button>
           </div>
         </div>
       </div>
@@ -145,8 +148,8 @@
       <div id="mob-rhythm-panel" class="mob-panel hidden">
         <div class="mob-stage-hud">
           <div class="mob-stage-info">
-            <div id="mob-stage-title" class="mob-stage-title">IRON CAVERN</div>
-            <div id="mob-stage-sub" class="mob-stage-sub">Coal: 0 • Iron: 0 • Gold: 0</div>
+            <div id="mob-stage-title" class="mob-stage-title">MINESHAFT • BAG 0/12</div>
+            <div id="mob-stage-sub" class="mob-stage-sub">No ores mined yet</div>
           </div>
           <div class="mob-stage-right">
             <div class="mob-score-box">
@@ -178,11 +181,68 @@
     </section>
   </main>
 
+  <!-- Workshop Ledger Modal: Active Orders (Max 8) | Ore Chest & Gear Stock | Backpack & Forge Shop -->
+  <div id="ledger-modal" class="modal-backdrop hidden">
+    <div class="ws-shell">
+      <div class="ws-header">
+        <div>
+          <h3>KAELA'S WORKSHOP LEDGER</h3>
+          <div id="ledger-summary" class="ws-sub">Day 1 • Coins: 0c • Declines Left: 2/2</div>
+        </div>
+        <button id="ledger-close" class="px-btn" type="button">Close</button>
+      </div>
+      <div class="ws-tabs">
+        <button id="tab-orders" class="ws-tab active" type="button">Orders (<span id="tab-orders-cnt">0</span>/8)</button>
+        <button id="tab-chest" class="ws-tab" type="button">Chest &amp; Stock</button>
+        <button id="tab-shop" class="ws-tab" type="button">Upgrades Shop</button>
+      </div>
+      <div id="ledger-body" class="ws-body"></div>
+    </div>
+  </div>
+
+  <!-- Mine Expedition Destination Picker Modal (Choose 1 Mine per 1/4 Session!) -->
+  <div id="mine-modal" class="modal-backdrop hidden">
+    <div class="ws-shell ws-shell-med">
+      <div class="ws-header">
+        <div>
+          <h3>CHOOSE MINE EXPEDITION (1/4 DAY)</h3>
+          <div id="mine-modal-sub" class="ws-sub">Only 1 mine per trip • Strict MC RNG + Fog-of-War</div>
+        </div>
+        <button id="mine-close" class="px-btn" type="button">Close</button>
+      </div>
+      <div id="mine-list" class="ws-body"></div>
+    </div>
+  </div>
+
+  <!-- Forge Queue Planner Modal (Pick 1..maxForge Gear in Exact Order; 5-8 = 2x Rush Tempo!) -->
+  <div id="forge-modal" class="modal-backdrop hidden">
+    <div class="ws-shell">
+      <div class="ws-header">
+        <div>
+          <h3>FORGE SHIFT PLANNER (1/4 DAY)</h3>
+          <div id="forge-modal-sub" class="ws-sub">Select 1–2 items in the order Kaela will forge them!</div>
+        </div>
+        <button id="forge-close" class="px-btn" type="button">Close</button>
+      </div>
+      <div id="forge-ore-bar" class="ws-ore-bar"></div>
+      <div id="forge-queue-box" class="ws-queue-box"></div>
+      <div class="ws-tabs">
+        <button id="ftab-orders" class="ws-tab active" type="button">Active Orders</button>
+        <button id="ftab-free" class="ws-tab" type="button">Free Craft (To Stock)</button>
+      </div>
+      <div id="forge-picker-body" class="ws-body"></div>
+      <div class="ws-footer">
+        <span id="forge-rush-note" class="ws-rush-note">Normal Pace (80 BPM)</span>
+        <button id="forge-start-btn" class="px-btn primary" type="button" disabled>START FORGING (0)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Built-In Pixel Sprite & Animation Viewer Modal -->
   <div id="sprite-viewer-modal" class="modal-backdrop hidden">
     <div class="sv-shell">
       <div class="sv-header">
-        <h3 id="sv-title">KAELA'S FORGE — PURE 16-BIT V3 RETRO PIXEL SPRITE STUDIO (307 FRAMES • 2025 REDEBUT)</h3>
+        <h3 id="sv-title">KAELA'S FORGE — PURE 16-BIT V3 RETRO PIXEL SPRITE STUDIO (411 FRAMES • 2025 REDEBUT)</h3>
         <button id="sv-close" class="px-btn">Close</button>
       </div>
       <div class="sv-body">
@@ -218,14 +278,13 @@
   <!-- How to Play Modal -->
   <div id="help-modal" class="modal-backdrop hidden">
     <div class="card">
-      <h2>HOW TO PLAY — DAY &amp; NIGHT LOOP</h2>
+      <h2>HOW TO PLAY — BLACKSMITH LIFE</h2>
       <div class="help-grid">
-        <div><b>1. Morning Workshop (Daytime):</b> Wake up from Bed (Coat OFF) to a sunlit window and today's <b>Sword Request</b>! Grab Kaela's long Coat from the <b>Capstock</b> (required outdoors!), then head out the unlocked <b>Front Door</b>. Visit the <b>Request Board / Pemaloe</b> anytime to switch Sword Commissions!</div>
-        <div><b>2. Touch &amp; Mobile Portrait Controls:</b> Tap directly anywhere in the Workshop to walk &amp; interact (or drag your finger to walk), use the quick station pills or <b>◀ / ▶ + ACTION</b> deck, and tap/hold either the big bottom Rhythm Pad or directly on the stage during Mining &amp; Forging!</div>
-        <div><b>3. Daytime Cave Mining (1-Button, 126 BPM):</b> Kaela automatically tunnels rightward through the biome matching the requested sword! <b>Tap</b> on multi-hit beats to crack &amp; break blocks, <b>Tap</b> when the tunnel dims dark to slap a <b>Torch</b> on the wall, and <b>Hold → Release</b> to charge a heavy two-handed overhead pickaxe cleave through dense Ore Veins!</div>
-        <div><b>4. Nighttime Workshop &amp; Forging (1-Button, 80 BPM):</b> Return home at Nightfall with your mined ores! The Front Door is padlocked until morning, and the Forge roars bright orange. Step up to the <b>Anvil</b> to forge (Tap for Bellows Pump, Hammer Clanks, Tongs Blade Flip, and Water Quench; <b>Hold → Release</b> on the white-hot DING for Sword Burning)!</div>
-        <div><b>5. Loop to Next Day:</b> Hang Kaela's Coat back up on the <b>Capstock</b> (she won't sleep in her coat!) and climb into the <b>Cozy Bed</b> to wake up the next sunlit morning to a fresh Sword Request!</div>
-        <div><b>Sprite Studio (V):</b> Open Sprites anytime to inspect all 307 native 16-bit pixel frames frame-by-frame with adjustable playback speed and pixel grid!</div>
+        <div><b>1. Daily Orders (Max 8):</b> Every morning brings <b>2–4 RNG requests</b> for Minecraft Tools &amp; Weapons (Sword, Pickaxe, Axe, Shovel, Hoe across Iron, Gold, Diamond &amp; Netherite). Orders expire in <b>3 days</b>, and you can decline up to <b>2 per day</b> at the Request Board.</div>
+        <div><b>2. 4-Quarter Day Cap (3/4 Active + 1/4 Sleep):</b> Each Mining trip or Forging shift uses <b>1/4</b> of Kaela's day. After 3/4 shifts she gets sleepy — hang her Coat on the <b>Capstock</b> and take her <b>1/4 Sleep</b> in Bed to start tomorrow!</div>
+        <div><b>3. Choose 1 Mine per Session (Strict MC RNG + Fog-of-War):</b> Put on Kaela's Coat and exit the <b>Front Door</b> to pick <b>Overworld Mineshaft</b> (Coal/Iron/Gold/rare Diamond), <b>Deepslate Caverns</b> (Iron/Gold/Diamond), or <b>The Nether</b> (Quartz/Nether Gold/Ancient Debris). Blocks deeper ahead stay hidden in Fog-of-War until Kaela breaks into them!</div>
+        <div><b>4. MC-Accurate Recipes &amp; Queue Forging:</b> Shovel=1, Sword/Hoe=2, Pickaxe/Axe=3 ore; <b>Netherite</b> requires a matching <b>Diamond base + 4 Gold + 4 Ancient Debris</b>! Queue <b>1–4</b> items for Normal flow, or upgrade your Workshop to queue <b>5–8</b> items for <b>2× Double-Time Rush</b>!</div>
+        <div><b>5. Coins &amp; Upgrades:</b> Earn Coins from orders (plus selling Coal/Quartz) to upgrade Kaela's <b>Mining Backpack</b> (12 → 20 → 30 → 45 ores/trip) and <b>Workshop Forge</b> (Max 2 → 4 → 6 → 8 gear/shift).</div>
       </div>
       <button id="help-close" class="px-btn primary">GOT IT!</button>
     </div>

@@ -89,6 +89,14 @@
       "rows": 4,
       "frames": 20
     },
+    "gear_sheet": {
+      "file": "gear_sheet.png",
+      "frameWidth": 48,
+      "frameHeight": 24,
+      "cols": 5,
+      "rows": 20,
+      "frames": 100
+    },
     "vfx_sheet": {
       "file": "vfx_sheet.png",
       "frameWidth": 32,
@@ -99,7 +107,7 @@
       "file": "cave_tiles.png",
       "frameWidth": 16,
       "frameHeight": 16,
-      "frames": 24
+      "frames": 28
     },
     "mine_cracks": {
       "file": "mine_cracks.png",
@@ -726,6 +734,46 @@
       "fps": 10,
       "loop": true,
       "category": "Mascots & Props"
+    },
+    {
+      "id": "gear_iron",
+      "label": "Iron Tools & Sword (5x5 Stages)",
+      "sheet": "gear_sheet",
+      "start": 0,
+      "end": 24,
+      "fps": 4,
+      "loop": true,
+      "category": "Forgeable Gear (20 Items)"
+    },
+    {
+      "id": "gear_gold",
+      "label": "Gold Tools & Sword (5x5 Stages)",
+      "sheet": "gear_sheet",
+      "start": 25,
+      "end": 49,
+      "fps": 4,
+      "loop": true,
+      "category": "Forgeable Gear (20 Items)"
+    },
+    {
+      "id": "gear_diamond",
+      "label": "Diamond Tools & Sword (5x5 Stages)",
+      "sheet": "gear_sheet",
+      "start": 50,
+      "end": 74,
+      "fps": 4,
+      "loop": true,
+      "category": "Forgeable Gear (20 Items)"
+    },
+    {
+      "id": "gear_netherite",
+      "label": "Netherite Tools & Sword (5x5)",
+      "sheet": "gear_sheet",
+      "start": 75,
+      "end": 99,
+      "fps": 4,
+      "loop": true,
+      "category": "Forgeable Gear (20 Items)"
     }
   ]
 }

@@ -1,50 +1,57 @@
 /**
  * Pure 16-Bit Pixel Art Melatonin-Style Zoomed Forge Rhythm Stage!
- *   - 320x180 pixel canvas (#game-canvas): 100% unified 1:1 handmade pixel art
- *     (Kaela 2025 Redebut Coat-OFF or Coat-ON, live BPM-bobbing Galon-chan turning
- *     RED WATER on misses, roaring furnace fire, squeezing bellows, foreground anvil,
- *     evolving 4x5 swords, quench steam, flying pixel sparks!)
- *   - 1280x720 razor-sharp UI overlay (#ui-canvas): Crisp Melatonin shrinking beat rings,
- *     keycap prompts, Burn heat bar, Early/Perfect/Late timing meter, floating hit popups, HUD!
- *   - 1-Button Default (Space / Z / Click): Tap for Clank, Pump, Flip & Cool; Hold & Release for Burn!
+ *   - 320x180 pixel canvas (#game-canvas): Draws the EXACT Minecraft Tool or Weapon currently being forged
+ *     (Sword, Pickaxe, Axe, Shovel, Hoe x Iron, Gold, Diamond, Netherite = 20 items x 5 heat stages!)
+ *     with single-item visual continuity (handle ALWAYS on RIGHT inside Kaela's Tongs!).
+ *   - Forges ANY ordered player queue of 1 to 8 gear items in one song:
+ *       * 1-4 items: Normal 80 BPM musical flow
+ *       * 5-8 items: DOUBLE-TIME 2× RUSH SHIFT (twice the quota, twice the beat density!)
+ *   - Tracks per-item accuracy -> delivers fulfilled Orders for Coins or stores Free-Craft gear in Stock!
  */
 import { ParticleSystem } from "./particles.js";
-import { SWORDS, TOTAL_BEATS, COMMISSION_END_BEAT, beatToSec, secToBeat, buildBeatmap } from "./beatmap.js";
+import { beatToSec, secToBeat, buildForgeQueueBeatmap } from "./beatmap.js";
 
-const PERFECT_WIN = 0.075;
-const GOOD_WIN = 0.160;
-const RELEASE_WIN = 0.180;
+const PERFECT_WIN_NORMAL = 0.075;
+const GOOD_WIN_NORMAL = 0.160;
+const RELEASE_WIN_NORMAL = 0.180;
 
-// Exact 320x180 Pure-Pixel V3 Retro Stage Anchors
+const PERFECT_WIN_RUSH = 0.068;
+const GOOD_WIN_RUSH = 0.145;
+const RELEASE_WIN_RUSH = 0.165;
+
 const KAELA_BASE_X = 80;
 const KAELA_BASE_Y = 14;
 const ANVIL_X = 96;
 const ANVIL_Y = 118;
-const SWORD_ANVIL_X = 136;
-const SWORD_ANVIL_Y = 115; // Flipped horizontally so HANDLE sits on RIGHT (x=172..182) inside Kaela's Tongs!
+const GEAR_ANVIL_X = 136;
+const GEAR_ANVIL_Y = 115;
 
 export class ForgeScene {
   constructor(app) {
     this.app = app;
     this.particles = new ParticleSystem();
 
+    this.queue = [];
+    this.chapters = [];
     this.notes = [];
+    this.isRush = false;
+    this.endBeatLimit = 64.5;
+
     this.started = false;
     this.paused = false;
     this.finished = false;
     this.resultShown = false;
+    this.fadeOutTriggered = false;
 
     this.songSec = 0;
     this.songBeat = 0;
     this.localTime = 0;
 
-    this.currentSwordId = 0;
-    this.requestedSwordId = null; // null = Full 4-Sword Gauntlet; 0..3 = Single Requested Sword Commission!
-    this.endBeatLimit = 234.5;
-    this.fadeOutTriggered = false;
-    this.swordStage = 0;
-    this.swordsForgedThisRun = [false, false, false, false];
-    this.swordToast = { title: "", subtitle: "", timer: 0 };
+    this.currentQueueIdx = 0;
+    this.gearStage = 0;
+    this.itemStats = [];
+    this.itemCompletedFlags = [];
+    this.gearToast = { title: "", subtitle: "", timer: 0 };
 
     this.score = 0;
     this.combo = 0;
@@ -62,8 +69,7 @@ export class ForgeScene {
     this.quenchFxTimer = -1;
     this.emberAccum = 0;
 
-    // Live Galon-chan mood synced to gameplay!
-    this.galonMood = "calm"; // calm | happy | surprised | angry
+    this.galonMood = "calm";
     this.galonMoodTimer = 0;
 
     this.action = null;
@@ -75,30 +81,58 @@ export class ForgeScene {
     this.fadeIn = 1.0;
     this.earnedRank = "S";
     this.resultAnimTime = 0;
+    this.finalSummary = null;
   }
 
-  enter(requestedSwordId = null) {
-    this.requestedSwordId = requestedSwordId;
-    this.notes = buildBeatmap(requestedSwordId);
-    this.endBeatLimit = requestedSwordId !== null ? COMMISSION_END_BEAT : 234.5;
-    this.fadeOutTriggered = false;
+  get perfectWin() {
+    return this.isRush ? PERFECT_WIN_RUSH : PERFECT_WIN_NORMAL;
+  }
+
+  get goodWin() {
+    return this.isRush ? GOOD_WIN_RUSH : GOOD_WIN_NORMAL;
+  }
+
+  get releaseWin() {
+    return this.isRush ? RELEASE_WIN_RUSH : RELEASE_WIN_NORMAL;
+  }
+
+  get currentItem() {
+    return this.queue[this.currentQueueIdx] || this.queue[0];
+  }
+
+  enter(queue = []) {
+    this.queue = queue.map((q) => ({ ...q }));
+    const built = buildForgeQueueBeatmap(this.queue);
+    this.notes = built.notes;
+    this.chapters = built.chapters;
+    this.isRush = built.isRush;
+    this.endBeatLimit = built.endBeatLimit;
+
     this.particles.clear();
     this.started = false;
     this.paused = false;
     this.finished = false;
     this.resultShown = false;
+    this.fadeOutTriggered = false;
+    this.finalSummary = null;
+
     this.songSec = 0;
     this.songBeat = 0;
     this.localTime = 0;
 
-    const startId = requestedSwordId !== null ? requestedSwordId : 0;
-    this.currentSwordId = startId;
-    this.swordStage = 0;
-    this.swordsForgedThisRun = [false, false, false, false];
-    this.swordToast = {
-      title: requestedSwordId !== null ? `COMMISSION  •  ${SWORDS[startId].name.toUpperCase()}` : SWORDS[0].name,
-      subtitle: SWORDS[startId].subtitle,
-      timer: 4.5,
+    this.currentQueueIdx = 0;
+    this.gearStage = 0;
+    this.itemStats = this.queue.map(() => ({ hits: 0, total: 0, quenched: false }));
+    for (const n of this.notes) {
+      if (this.itemStats[n.queueIndex]) this.itemStats[n.queueIndex].total++;
+    }
+    this.itemCompletedFlags = this.queue.map(() => false);
+
+    const first = this.currentItem;
+    this.gearToast = {
+      title: `${this.isRush ? "2× RUSH FORGE  •  " : ""}1/${this.queue.length}  ${first.name.toUpperCase()}`,
+      subtitle: first.orderId ? `Order for ${first.client} (+${first.reward}c)` : "Crafting into Workshop Stock",
+      timer: 4.2,
     };
 
     this.score = 0;
@@ -107,7 +141,7 @@ export class ForgeScene {
     this.counts = { perfect: 0, early: 0, late: 0, miss: 0 };
     this.recentDeltas = [];
 
-    this.fireLevel = 0;
+    this.fireLevel = this.isRush ? 1 : 0;
     this.fireBoostTimer = 0;
     this.bellowsFrame = 0;
     this.bellowsAnimTimer = 0;
@@ -151,10 +185,8 @@ export class ForgeScene {
     }
 
     if (this.resultShown) {
-      if (code === "Space" || code === "Enter") {
+      if (code === "Space" || code === "Enter" || code === "KeyW" || code === "Backspace") {
         this.app.audio.playUISelect(true);
-        this.enter();
-      } else if (code === "KeyW" || code === "Backspace") {
         this.returnToHub();
       }
       return;
@@ -191,12 +223,13 @@ export class ForgeScene {
   _findClosestUpcoming(allowedTypes) {
     let best = null;
     let bestAbs = Infinity;
+    const win = this.goodWin;
     for (const n of this.notes) {
       if (n.state !== "upcoming") continue;
       if (!allowedTypes.includes(n.type)) continue;
       const dt = this.songSec - beatToSec(n.beat);
       const adt = Math.abs(dt);
-      if (adt <= GOOD_WIN && adt < bestAbs) {
+      if (adt <= win && adt < bestAbs) {
         best = { note: n, delta: dt, abs: adt };
         bestAbs = adt;
       }
@@ -224,7 +257,7 @@ export class ForgeScene {
         }
       }
       this.app.audio.playHammerClank("good");
-      this._setAction("hammer_hit", 0.34);
+      this._setAction("hammer_hit", 0.30);
       this.particles.spawnSparks(160, 122, 6, "good");
       return;
     }
@@ -249,22 +282,22 @@ export class ForgeScene {
       return;
     }
 
-    const quality = abs <= PERFECT_WIN ? "perfect" : delta < 0 ? "early" : "late";
+    const quality = abs <= this.perfectWin ? "perfect" : delta < 0 ? "early" : "late";
     this._recordJudgment(note, quality, delta);
 
     if (note.type === "hammer") {
       this.app.audio.playHammerClank(quality === "perfect" ? "perfect" : "good");
-      this._setAction("hammer_hit", 0.38);
+      this._setAction("hammer_hit", this.isRush ? 0.28 : 0.36);
       this.anvilFlashTimer = quality === "perfect" ? 0.09 : 0.05;
-      this._triggerShake(quality === "perfect" ? 2.4 : 1.2, 0.11);
+      this._triggerShake(quality === "perfect" ? 2.4 : 1.2, 0.10);
       this.particles.spawnSparks(160, 122, quality === "perfect" ? 18 : 10, quality === "perfect" ? "perfect" : "good");
       this.particles.spawnRing(160, 122, quality === "perfect" ? "#ffe074" : "#ff9b42", quality === "perfect" ? 24 : 16);
       this._spawnJudgmentText(quality, 160, 94, quality === "perfect" ? "CLANK!" : "");
     } else if (note.type === "bellows") {
       this.app.audio.playBellowsPump(quality === "perfect" ? "perfect" : "good");
-      this._setAction("bellows_hit", 0.44);
+      this._setAction("bellows_hit", 0.40);
       this.bellowsFrame = 2;
-      this.bellowsAnimTimer = 0.36;
+      this.bellowsAnimTimer = 0.34;
       this.fireLevel = Math.min(2, this.fireLevel + 1);
       this.fireBoostTimer = 6.2;
       this._triggerShake(1.4, 0.09);
@@ -273,19 +306,20 @@ export class ForgeScene {
       this._spawnJudgmentText(quality, 96, 54, "WHOOSH!");
     } else if (note.type === "quench") {
       this.app.audio.playQuenchPlunge(quality === "perfect" ? "perfect" : "good");
-      this._setAction("quench_hit", 1.55);
+      this._setAction("quench_hit", this.isRush ? 1.15 : 1.50);
       this.quenchFxTimer = 0;
       this._triggerShake(2.0, 0.14);
-      this._setGalonMood("happy", 2.4);
+      this._setGalonMood("happy", 2.2);
       this.particles.spawnSteamPuffs(270, 106, 16);
       this.particles.spawnSparkles(270, 84, 10, 34, 22);
       this.particles.spawnRing(270, 110, "#84e8ff", 28);
       this._spawnJudgmentText(quality, 260, 78, "TSSSS!");
-      this._completeSword(note.swordId);
+      if (this.itemStats[note.queueIndex]) this.itemStats[note.queueIndex].quenched = true;
+      this._completeQueuedItem(note.queueIndex);
     }
 
     if (note.stageAfter !== null) {
-      this.swordStage = Math.max(this.swordStage, note.stageAfter);
+      this.gearStage = Math.max(this.gearStage, note.stageAfter);
     }
   }
 
@@ -298,15 +332,15 @@ export class ForgeScene {
     const delta = this.songSec - endSec;
     const abs = Math.abs(delta);
 
-    if (abs <= RELEASE_WIN) {
-      const quality = abs <= PERFECT_WIN + 0.025 ? "perfect" : delta < 0 ? "early" : "late";
+    if (abs <= this.releaseWin) {
+      const quality = abs <= this.perfectWin + 0.025 ? "perfect" : delta < 0 ? "early" : "late";
       this._recordJudgment(note, quality, delta);
       this.app.audio.playBurnRelease(quality === "perfect" ? "perfect" : "good");
-      this._setAction("burn_out", 0.36);
+      this._setAction("burn_out", 0.34);
       this.particles.spawnSparks(126, 114, 14, quality === "perfect" ? "perfect" : "good");
       this.particles.spawnRing(64, 102, "#fffce0", 28);
       this._spawnJudgmentText(quality, 96, 76, "WHITE HOT!");
-      if (note.stageAfter !== null) this.swordStage = Math.max(this.swordStage, note.stageAfter);
+      if (note.stageAfter !== null) this.gearStage = Math.max(this.gearStage, note.stageAfter);
     } else {
       this.app.audio.playBurnRelease("miss");
       this._markMiss(note, "burn");
@@ -317,21 +351,21 @@ export class ForgeScene {
     const match = this._findClosestUpcoming(["flip"]);
     if (!match) {
       this.app.audio.playTongsFlip("good");
-      this._setAction("flip_hit", 0.42);
+      this._setAction("flip_hit", 0.38);
       return;
     }
     this._resolveFlipHit(match.note, match.delta, match.abs);
   }
 
   _resolveFlipHit(note, delta, abs) {
-    const quality = abs <= PERFECT_WIN + 0.01 ? "perfect" : delta < 0 ? "early" : "late";
+    const quality = abs <= this.perfectWin + 0.01 ? "perfect" : delta < 0 ? "early" : "late";
     this._recordJudgment(note, quality, delta);
     this.app.audio.playTongsFlip(quality === "perfect" ? "perfect" : "good");
-    this._setAction("flip_hit", 0.50);
+    this._setAction("flip_hit", this.isRush ? 0.38 : 0.48);
     this.particles.spawnSparkles(160, 96, quality === "perfect" ? 10 : 5, 24, 16);
     this.particles.spawnRing(160, 102, "#84e8ff", 24);
     this._spawnJudgmentText(quality, 160, 80, "SHING!");
-    if (note.stageAfter !== null) this.swordStage = Math.max(this.swordStage, note.stageAfter);
+    if (note.stageAfter !== null) this.gearStage = Math.max(this.gearStage, note.stageAfter);
   }
 
   _recordJudgment(note, quality, deltaSec) {
@@ -339,16 +373,20 @@ export class ForgeScene {
     note.judgment = quality;
     note.deltaMs = Math.round(deltaSec * 1000);
 
+    if (this.itemStats[note.queueIndex]) {
+      this.itemStats[note.queueIndex].hits += quality === "perfect" ? 1.0 : 0.72;
+    }
+
     if (quality === "perfect") {
       this.counts.perfect++;
-      this.score += 100 + Math.min(50, this.combo * 2);
+      this.score += (this.isRush ? 125 : 100) + Math.min(50, this.combo * 2);
       this._setGalonMood("happy", 1.1);
     } else if (quality === "early") {
       this.counts.early++;
-      this.score += 70 + Math.min(30, this.combo);
+      this.score += (this.isRush ? 85 : 70) + Math.min(30, this.combo);
     } else {
       this.counts.late++;
-      this.score += 70 + Math.min(30, this.combo);
+      this.score += (this.isRush ? 85 : 70) + Math.min(30, this.combo);
     }
 
     this.combo++;
@@ -364,49 +402,61 @@ export class ForgeScene {
     this.counts.miss++;
     this.combo = 0;
 
-    // Galon-chan's water turns ANGRY CRIMSON RED on misses!
     this._setGalonMood("angry", 1.5);
 
     if (kind === "hammer") {
       this.app.audio.playHammerClank("miss");
-      this._setAction("hammer_miss", 0.44);
+      this._setAction("hammer_miss", 0.38);
       this.particles.spawnSparks(160, 122, 6, "miss");
       this.particles.spawnText("MISS", 160, 94, "#ff6b78");
     } else if (kind === "bellows") {
       this.app.audio.playBellowsPump("miss");
-      this._setAction("bellows_miss", 0.42);
+      this._setAction("bellows_miss", 0.38);
       this.particles.spawnText("MISS", 100, 56, "#ff6b78");
     } else if (kind === "burn") {
       this.app.audio.stopBurnLoop();
-      this._setAction("burn_miss", 0.56);
+      this._setAction("burn_miss", 0.50);
       this.particles.spawnSparks(78, 102, 7, "miss");
       this.particles.spawnText("SINGED!", 100, 76, "#ff6b78");
     } else if (kind === "flip") {
       this.app.audio.playTongsFlip("miss");
-      this._setAction("flip_miss", 0.46);
+      this._setAction("flip_miss", 0.42);
       this.particles.spawnText("CLATTER!", 160, 82, "#ff6b78");
     } else if (kind === "quench") {
       this.app.audio.playQuenchPlunge("miss");
-      this._setAction("quench_miss", 0.62);
+      this._setAction("quench_miss", 0.54);
       this.particles.spawnText("SPLASH!", 258, 82, "#ff6b78");
+      this._completeQueuedItem(note.queueIndex);
     }
 
     if (note.stageAfter !== null) {
-      this.swordStage = Math.max(this.swordStage, Math.min(3, note.stageAfter));
+      this.gearStage = Math.max(this.gearStage, Math.min(3, note.stageAfter));
     }
   }
 
-  _completeSword(swordId) {
-    this.swordStage = 4;
-    this.swordsForgedThisRun[swordId] = true;
-    this.app.progress.forgedSwords[swordId] = true;
-    this.app.saveProgress();
-    this.app.audio.playSwordComplete();
-    this.swordToast = {
-      title: `${SWORDS[swordId].name.toUpperCase()} FORGED!`,
-      subtitle: "Added to Workshop Trophy Rack",
-      timer: 2.9,
-    };
+  _completeQueuedItem(qIdx) {
+    if (this.itemCompletedFlags[qIdx]) return;
+    this.itemCompletedFlags[qIdx] = true;
+    const item = this.queue[qIdx];
+    const st = this.itemStats[qIdx];
+    const acc = st && st.total > 0 ? st.hits / st.total : 1;
+    const ok = acc >= 0.45;
+
+    if (ok) {
+      this.gearStage = 4;
+      this.app.audio.playSwordComplete();
+      this.gearToast = {
+        title: `${item.name.toUpperCase()} FORGED!`,
+        subtitle: item.orderId ? `Order Ready for ${item.client}!` : "Added to Workshop Stock!",
+        timer: 2.3,
+      };
+    } else {
+      this.gearToast = {
+        title: `${item.name.toUpperCase()} WARPED!`,
+        subtitle: "Accuracy below 45% — couldn't salvage this piece!",
+        timer: 2.3,
+      };
+    }
   }
 
   _spawnJudgmentText(quality, x, y, flavor = "") {
@@ -457,7 +507,7 @@ export class ForgeScene {
       this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.shakeTimer <= 0) this.shakeMag = 0;
     }
-    if (this.swordToast.timer > 0) this.swordToast.timer = Math.max(0, this.swordToast.timer - dt);
+    if (this.gearToast.timer > 0) this.gearToast.timer = Math.max(0, this.gearToast.timer - dt);
 
     if (this.quenchFxTimer >= 0) {
       this.quenchFxTimer += dt;
@@ -471,29 +521,9 @@ export class ForgeScene {
       }
     }
 
-    // Smoothly slide Kaela left for Burn (blade into Furnace), right for Quench (blade over Water Barrel), or centered at Anvil!
-    const cueNow = this._getApproachingCueNote();
-    let targetSlideX = 0;
-    if (this.resultShown) {
-      targetSlideX = -22;
-    } else if (
-      (this.activeHoldNote && this.activeHoldNote.state === "holding") ||
-      this.action === "burn_out" ||
-      this.action === "burn_miss" ||
-      (cueNow && cueNow.note.type === "burn")
-    ) {
-      targetSlideX = -18;
-    } else if (
-      this.action === "quench_hit" ||
-      this.action === "quench_miss" ||
-      (cueNow && cueNow.note.type === "quench")
-    ) {
-      targetSlideX = 18;
-    }
-    this.kaelaSlideX += (targetSlideX - this.kaelaSlideX) * Math.min(1, dt * 10);
-
     if (this.resultShown) {
       this.resultAnimTime += dt;
+      this.kaelaSlideX += (-22 - this.kaelaSlideX) * Math.min(1, dt * 10);
       if (this.earnedRank === "S" && Math.random() < dt * 8) {
         this.particles.spawnSparkles(145, 74, 1, 80, 44);
       }
@@ -505,28 +535,35 @@ export class ForgeScene {
 
     const cue = this._getApproachingCueNote();
     let targetSlide = 0;
-    if (this.activeHoldNote || this.action === "burn_hold" || this.action === "burn_miss" || (cue && cue.note.type === "burn")) {
-      targetSlide = -16;
+    if (this.activeHoldNote || this.action === "burn_hold" || this.action === "burn_out" || this.action === "burn_miss" || (cue && cue.note.type === "burn")) {
+      targetSlide = -18;
     } else if (this.action === "bellows_hit" || this.action === "bellows_miss" || (cue && cue.note.type === "bellows")) {
       targetSlide = -12;
     } else if (this.action === "quench_hit" || this.action === "quench_miss" || (cue && cue.note.type === "quench")) {
-      targetSlide = 24;
+      targetSlide = 22;
     }
     this.kaelaSlideX += (targetSlide - this.kaelaSlideX) * Math.min(1, dt * 11);
 
-    if (this.requestedSwordId === null) {
-      for (let i = SWORDS.length - 1; i >= 0; i--) {
-        if (this.songBeat >= SWORDS[i].startBeat) {
-          if (this.currentSwordId !== i) {
-            this.currentSwordId = i;
-            this.swordStage = 0;
-            this.fireLevel = 1;
-            this.swordToast = { title: SWORDS[i].name, subtitle: SWORDS[i].subtitle, timer: 3.4 };
-          }
-          break;
+    // Advance active chapter through the player's ordered Forge Queue!
+    for (let i = this.chapters.length - 1; i >= 0; i--) {
+      if (this.songBeat >= this.chapters[i].startBeat) {
+        if (this.currentQueueIdx !== i) {
+          this.currentQueueIdx = i;
+          this.gearStage = 0;
+          this.fireLevel = 1;
+          const it = this.queue[i];
+          this.gearToast = {
+            title: `${i + 1}/${this.queue.length}  •  ${it.name.toUpperCase()}`,
+            subtitle: it.orderId ? `Order for ${it.client} (+${it.reward}c)` : "Crafting into Workshop Stock",
+            timer: 2.6,
+          };
         }
+        break;
       }
     }
+
+    const win = this.goodWin;
+    const relWin = this.releaseWin;
 
     for (const n of this.notes) {
       const targetSec = beatToSec(n.beat);
@@ -537,7 +574,7 @@ export class ForgeScene {
             n.cuePlayed0 = true;
             this.app.audio.playCue(n.type, 0);
           }
-          if (!n.cuePlayed1 && this.songBeat >= n.beat - 1.0) {
+          if (!n.cuePlayed1 && this.songBeat >= n.beat - 1.0 && n.cueBeats >= 0.85) {
             n.cuePlayed1 = true;
             this.app.audio.playCue(n.type, 1);
           }
@@ -558,7 +595,7 @@ export class ForgeScene {
           }
         }
 
-        if (this.songSec > targetSec + GOOD_WIN) {
+        if (this.songSec > targetSec + win) {
           this._markMiss(n, n.type);
         }
       } else if (n.state === "holding") {
@@ -571,7 +608,7 @@ export class ForgeScene {
           this.app.audio.playCue("burn_ding", 0);
           this.particles.spawnSparkles(68, 98, 6, 26, 20);
         }
-        if (this.songSec > beatToSec(n.endBeat) + RELEASE_WIN + 0.08) {
+        if (this.songSec > beatToSec(n.endBeat) + relWin + 0.08) {
           this.activeHoldNote = null;
           this.app.audio.playBurnRelease("miss");
           this._markMiss(n, "burn");
@@ -579,7 +616,7 @@ export class ForgeScene {
       }
     }
 
-    if (this.requestedSwordId !== null && !this.fadeOutTriggered && this.songBeat >= this.endBeatLimit - 2.5) {
+    if (!this.fadeOutTriggered && this.songBeat >= this.endBeatLimit - 2.4) {
       this.fadeOutTriggered = true;
       this.app.audio.fadeOutBGM(1.8);
     }
@@ -603,16 +640,43 @@ export class ForgeScene {
 
     this.galonMood = this.earnedRank === "C" ? "angry" : "happy";
 
-    if (this.score > this.app.progress.bestScore) {
-      this.app.progress.bestScore = this.score;
-      this.app.progress.bestRank = this.earnedRank;
-      this.app.saveProgress();
-    }
+    const tipMult = this.earnedRank === "S" ? 1.25 : this.earnedRank === "A" ? 1.1 : this.earnedRank === "B" ? 1.0 : 0.8;
+    const itemOutcomes = this.queue.map((item, idx) => {
+      const st = this.itemStats[idx] || { hits: 0, total: 1 };
+      const itemAcc = st.total > 0 ? Math.round((st.hits / st.total) * 100) : 100;
+      const success = itemAcc >= 45;
+      const earnedCoins = success && item.orderId ? Math.round((item.reward * tipMult) / 5) * 5 : 0;
+      return {
+        ...item,
+        itemAcc,
+        success,
+        earnedCoins,
+      };
+    });
+
+    const forgedCount = itemOutcomes.filter((o) => o.success).length;
+    const totalCoinsEarned = itemOutcomes.reduce((s, o) => s + o.earnedCoins, 0);
+
+    this.finalSummary = {
+      stage: "forge",
+      isRush: this.isRush,
+      rank: this.earnedRank,
+      score: this.score,
+      accuracy: acc,
+      maxCombo: this.maxCombo,
+      counts: { ...this.counts },
+      itemOutcomes,
+      forgedCount,
+      targetCount: this.queue.length,
+      totalCoinsEarned,
+    };
+
+    this.app.commitForgeResults(this.finalSummary);
 
     if (this.earnedRank === "S" || this.earnedRank === "A") {
       this.app.audio.playSwordComplete();
     }
-    this.app.updateResultsUI(this.getResultSummary());
+    this.app.updateResultsUI(this.finalSummary);
   }
 
   getAccuracy() {
@@ -622,26 +686,14 @@ export class ForgeScene {
   }
 
   getResultSummary() {
-    return {
-      stage: "forge",
-      requestedSwordId: this.requestedSwordId,
-      swordName: SWORDS[this.currentSwordId].name,
-      rank: this.earnedRank,
-      score: this.score,
-      accuracy: this.getAccuracy(),
-      maxCombo: this.maxCombo,
-      counts: { ...this.counts },
-      swordsForged: this.swordsForgedThisRun.filter(Boolean).length,
-      swordsTarget: this.requestedSwordId !== null ? 1 : 4,
-      bestScore: this.app.progress.bestScore,
-    };
+    return this.finalSummary;
   }
 
   returnToHub() {
     this.app.audio.stopBGM();
     this.app.updatePauseUI(false);
     this.app.updateResultsUI(null);
-    this.app.returnToHub(this.resultShown ? this.getResultSummary() : null);
+    this.app.returnToHub(this.resultShown ? this.finalSummary : null);
   }
 
   _getApproachingCueNote() {
@@ -656,12 +708,6 @@ export class ForgeScene {
   }
 
   // ==================== NATIVE 320x180 PURE V3 RETRO PIXEL RENDERING ====================
-  // Visual Continuity Guarantees:
-  //   1. ONLY ONE real sword (matching currentSwordId & swordStage) is EVER drawn per frame — zero double swords!
-  //   2. Sword handle is ALWAYS on the RIGHT side (flipX: true on anvil/burn) matching Kaela's Tongs Hand!
-  //   3. Kaela's Tongs physically clamp the sword handle on the anvil during Idle, Intro, Hammer, and Bellows!
-  //   4. Burn thrusts the real sword straight into the Brick Furnace flames; Flip spins it cleanly mid-air;
-  //      Quench plunges the real blade vertically DOWN (handle UP in tongs!) into the Oak Water Barrel!
 
   render(ctx) {
     const sprites = this.app.sprites;
@@ -675,21 +721,17 @@ export class ForgeScene {
       ctx.translate(sx, sy);
     }
 
-    // 1. Pure-Pixel Bright Forge Stage Background (320x180)
     sprites.drawFrame(ctx, "forge_stage_bg", 0, 0, 0);
 
-    // 2. Animated Scorching Furnace Fire (Low / Med / Roaring!)
     const fireBase = this.fireLevel * 4;
     const fireF = fireBase + (Math.floor(this.localTime * (8 + this.fireLevel * 3)) % 4);
     sprites.drawFrame(ctx, "furnace_fire", fireF, 12, 76);
 
-    // 3. Animated Physical Forge Bellows!
     let belFrame = this.bellowsFrame;
     if (this.bellowsAnimTimer > 0) belFrame = this.bellowsAnimTimer > 0.18 ? 2 : 3;
     else if (cue && cue.note.type === "bellows") belFrame = 1;
     sprites.drawFrame(ctx, "bellows", belFrame, 70, 52);
 
-    // 4. Live Floating GALON-CHAN (BPM-synced diegetic metronome + mood + matching mini coat!)
     const beatFrac = ((this.songBeat % 1) + 1) % 1;
     const galBounce = -Math.round(Math.sin(beatFrac * Math.PI) * 3.5);
     let galF = beatFrac < 0.5 ? 0 : 1;
@@ -699,7 +741,6 @@ export class ForgeScene {
     const galX = this.resultShown ? 186 : 208;
     sprites.drawFrame(ctx, `galon_${coatSuffix}`, galF, galX, 56 + galBounce);
 
-    // 5. Zoomed Forge Kaela (clipped cleanly at anvil top y=132 so her waist tucks cleanly BEHIND the anvil!)
     const kaelaAnim = this._resolveKaelaPose(cue, coatSuffix);
     const kx = Math.round(KAELA_BASE_X + this.kaelaSlideX);
     ctx.save();
@@ -709,20 +750,17 @@ export class ForgeScene {
     sprites.drawFrame(ctx, kaelaAnim.sheet, kaelaAnim.frame, kx, KAELA_BASE_Y);
     ctx.restore();
 
-    // 6. Foreground Heavy Horned Anvil (flashes bright white-gold on Perfect clank!)
     const anvilFrame = this.anvilFlashTimer > 0 ? 1 : 0;
     sprites.drawFrame(ctx, "anvil_fg", anvilFrame, ANVIL_X, ANVIL_Y);
 
-    // 7. THE ONE SINGLE REAL SWORD (drawn at the exact physical spot matching Kaela's current move!)
-    this._renderSingleSword(ctx, sprites, kaelaAnim, kx);
+    // Single Real Gear Piece (Sword / Pickaxe / Axe / Shovel / Hoe x Iron / Gold / Diamond / Netherite!)
+    this._renderSingleGear(ctx, sprites, kaelaAnim, kx);
 
-    // 8. Quench Splash & Billowing Pure-Pixel Steam over Right Oak Water Barrel!
     if (this.quenchFxTimer >= 0) {
       const qf = Math.min(7, Math.floor((this.quenchFxTimer / 0.85) * 8));
       sprites.drawFrame(ctx, "quench_fx", qf, 240, 56);
     }
 
-    // 9. Flying Pixel Sparks, Embers & Sparkles
     this.particles.renderPixels(ctx);
 
     if (this.fadeIn > 0) {
@@ -732,26 +770,30 @@ export class ForgeScene {
     ctx.restore();
   }
 
-  _renderSingleSword(ctx, sprites, kaelaAnim, kx) {
+  _renderSingleGear(ctx, sprites, kaelaAnim, kx) {
     if (this.resultShown || this.songBeat < 4) return;
+    const item = this.currentItem;
+    if (!item) return;
+
     const base = kaelaAnim.base;
     const f = kaelaAnim.frame;
-    const sid = this.currentSwordId;
+    const mIdx = item.materialIdx ?? 0;
+    const sIdx = item.shapeIdx ?? 0;
 
-    // A. SWORD BURNING: Anvil is EMPTY! Real sword thrust LEFT straight INTO the Brick Furnace fire!
+    // A. BURN: Thrusts head-first LEFT into Brick Furnace fire!
     if (base === "burn") {
-      const heatStage = f >= 2 ? 3 : (f === 4 ? 0 : Math.max(1, this.swordStage));
+      const heatStage = f >= 2 ? 3 : (f === 4 ? 0 : Math.max(1, this.gearStage));
       const bx = f === 4 ? kx + 26 : kx - 15;
       const by = f === 3 ? 89 : 91;
-      sprites.drawSword(ctx, sid, heatStage, bx, by, { flipX: true });
+      sprites.drawGear(ctx, mIdx, sIdx, heatStage, bx, by, { flipX: true });
       return;
     }
 
-    // B. TONGS BLADE FLIP: Anvil is EMPTY across ALL 5 frames! Real sword lifts, spins mid-air, and lands back!
+    // B. TONGS FLIP: Spins cleanly mid-air above empty anvil!
     if (base === "flip") {
-      const st = Math.max(2, this.swordStage);
+      const st = Math.max(2, this.gearStage);
       if (f === 0) {
-        sprites.drawSword(ctx, sid, st, SWORD_ANVIL_X, SWORD_ANVIL_Y - 3, { flipX: true });
+        sprites.drawGear(ctx, mIdx, sIdx, st, GEAR_ANVIL_X, GEAR_ANVIL_Y - 3, { flipX: true });
         sprites.drawFrame(ctx, "tongs_clamp", 0, 171, 115);
       } else if (f === 1 || f === 2) {
         const p = Math.min(1, this.actionTimer / Math.max(0.05, this.actionDuration));
@@ -764,41 +806,39 @@ export class ForgeScene {
         ctx.arc(160, arcY + 10, 16, Math.PI * 1.15, Math.PI * 1.85);
         ctx.stroke();
         ctx.restore();
-        sprites.drawSword(ctx, sid, Math.min(3, st + (f === 2 ? 1 : 0)), 136, arcY, { flipX: true, rotation: rot });
+        sprites.drawGear(ctx, mIdx, sIdx, Math.min(3, st + (f === 2 ? 1 : 0)), 136, arcY, { flipX: true, rotation: rot });
       } else if (f === 3) {
-        sprites.drawSword(ctx, sid, st, SWORD_ANVIL_X, SWORD_ANVIL_Y, { flipX: true });
+        sprites.drawGear(ctx, mIdx, sIdx, st, GEAR_ANVIL_X, GEAR_ANVIL_Y, { flipX: true });
         sprites.drawFrame(ctx, "tongs_clamp", 0, 171, 118);
       } else {
-        sprites.drawSword(ctx, sid, st, SWORD_ANVIL_X + 6, SWORD_ANVIL_Y - 6, { flipX: true, rotation: -0.45 });
+        sprites.drawGear(ctx, mIdx, sIdx, st, GEAR_ANVIL_X + 6, GEAR_ANVIL_Y - 6, { flipX: true, rotation: -0.45 });
       }
       return;
     }
 
-    // C. WATER QUENCH: Anvil is EMPTY across ALL 5 frames! Handle UP inside tongs, BLADE plunges DOWN into Water!
+    // C. WATER QUENCH: Handle UP inside tongs, tool/blade head plunges STRAIGHT DOWN into Oak Water Barrel!
     if (base === "quench") {
-      // With flipX:true (handle on RIGHT) + rotation:-Math.PI/2 (CCW in +Y down Canvas2D) -> HANDLE UP, BLADE TIP DOWN!
       const qx = kx + 154 - 24;
       if (f === 0) {
-        sprites.drawSword(ctx, sid, 3, qx, 82, { flipX: true, rotation: -Math.PI / 2 });
+        sprites.drawGear(ctx, mIdx, sIdx, 3, qx, 82, { flipX: true, rotation: -Math.PI / 2 });
       } else if (f === 1 || f === 2) {
         const qStage = f === 1 ? 3 : 4;
         ctx.save();
         ctx.beginPath();
-        ctx.rect(226, 56, 94, 55); // y=56..111 clips blade cleanly right at water barrel surface!
+        ctx.rect(226, 56, 94, 55);
         ctx.clip();
-        sprites.drawSword(ctx, sid, qStage, qx, 96, { flipX: true, rotation: -Math.PI / 2 });
+        sprites.drawGear(ctx, mIdx, sIdx, qStage, qx, 96, { flipX: true, rotation: -Math.PI / 2 });
         ctx.restore();
       } else if (f === 3) {
-        sprites.drawSword(ctx, sid, 4, qx - 2, 74, { flipX: true, rotation: -Math.PI / 2 });
+        sprites.drawGear(ctx, mIdx, sIdx, 4, qx - 2, 74, { flipX: true, rotation: -Math.PI / 2 });
       } else {
-        sprites.drawSword(ctx, sid, 0, qx - 4, 88, { flipX: true, rotation: -Math.PI / 2 + 0.35 });
+        sprites.drawGear(ctx, mIdx, sIdx, 0, qx - 4, 88, { flipX: true, rotation: -Math.PI / 2 + 0.35 });
       }
       return;
     }
 
-    // D. ANVIL SWORD (Idle, Intro, Hammer, Bellows):
-    // Handle ALWAYS on RIGHT (flipX: true) physically clamped by Kaela's Tongs Jaws!
-    sprites.drawSword(ctx, sid, this.swordStage, SWORD_ANVIL_X, SWORD_ANVIL_Y, { flipX: true });
+    // D. ANVIL GEAR (Idle, Intro, Hammer, Bellows): Handle ALWAYS on RIGHT gripped by Kaela's Tongs!
+    sprites.drawGear(ctx, mIdx, sIdx, this.gearStage, GEAR_ANVIL_X, GEAR_ANVIL_Y, { flipX: true });
     const tongsGripping =
       base === "idle" ||
       base === "bellows" ||
@@ -817,8 +857,8 @@ export class ForgeScene {
       return { base: "results", sheet: `kaela_forge_results_${sfx}`, frame: 4 + f };
     }
 
-    if (this.songBeat < 6.5 && !this.action) {
-      const idx = Math.min(3, Math.floor((Math.max(0, this.songBeat) / 6.0) * 4));
+    if (this.songBeat < (this.isRush ? 5.5 : 6.5) && !this.action) {
+      const idx = Math.min(3, Math.floor((Math.max(0, this.songBeat) / 5.5) * 4));
       return { base: "intro", sheet: `kaela_forge_intro_${sfx}`, frame: idx };
     }
 
@@ -831,7 +871,7 @@ export class ForgeScene {
     if (this.action) {
       const p = Math.min(0.999, this.actionTimer / Math.max(0.05, this.actionDuration));
       if (this.action === "hammer_hit") {
-        const seq = [3, 4, 4, 5]; // Smear -> Impact -> Impact -> Recovery
+        const seq = [3, 4, 4, 5];
         return { base: "hammer", sheet: `kaela_forge_hammer_${sfx}`, frame: seq[Math.floor(p * seq.length)] };
       }
       if (this.action === "hammer_miss") return { base: "hammer", sheet: `kaela_forge_hammer_${sfx}`, frame: 6 };
@@ -855,7 +895,7 @@ export class ForgeScene {
       const { note, beatsUntil } = cue;
       const prog = 1 - Math.max(0, beatsUntil) / Math.max(0.5, note.cueBeats);
       if (note.type === "hammer") {
-        const f = Math.min(2, Math.floor(prog * 3)); // 0 Windup Low -> 1 Mid -> 2 PEAK GLEAM!
+        const f = Math.min(2, Math.floor(prog * 3));
         return { base: "hammer", sheet: `kaela_forge_hammer_${sfx}`, frame: f };
       }
       if (note.type === "burn") return { base: "burn", sheet: `kaela_forge_burn_${sfx}`, frame: 0 };
@@ -870,13 +910,11 @@ export class ForgeScene {
   }
 
   getMobileCueState() {
-    const sword = SWORDS[this.currentSwordId];
+    const item = this.currentItem || { name: "Gear", client: "", accent: "#ffe074" };
     const oneBtn = this.app.settings.oneButtonMode;
-    const title =
-      this.requestedSwordId !== null
-        ? sword.name.toUpperCase()
-        : `SWORD ${this.currentSwordId + 1}/4 • ${sword.name.toUpperCase()}`;
-    const sub = this.requestedSwordId !== null ? "COMMISSION FORGE • 80 BPM" : `${sword.subtitle} • 80 BPM`;
+    const rushTag = this.isRush ? "2× RUSH • " : "";
+    const title = `${rushTag}${this.currentQueueIdx + 1}/${this.queue.length} ${item.name.toUpperCase()}`;
+    const sub = item.orderId ? `Order: ${item.client} (+${item.reward}c)` : "Crafting to Workshop Stock";
 
     let cueText = "TAP / HOLD ON THE BEAT!";
     let cueTone = "";
@@ -893,7 +931,7 @@ export class ForgeScene {
         cueText = "RELEASE NOW — WHITE HOT!";
         cueTone = "cue-release";
       } else {
-        cueText = "HOLDING — HEATING SWORD...";
+        cueText = "HOLDING — HEATING METAL...";
         cueTone = "cue-orange";
       }
     } else {
@@ -907,16 +945,16 @@ export class ForgeScene {
           cueText = "TAP — PUMP BELLOWS!";
           cueTone = "cue-orange";
         } else if (n.type === "burn") {
-          cueText = "HOLD & RELEASE — BURN SWORD!";
+          cueText = "HOLD & RELEASE — HEAT IN FURNACE!";
           cueTone = "cue-orange";
         } else if (n.type === "flip") {
-          cueText = oneBtn ? "TAP — TONGS FLIP!" : "TAP [FLIP] — FLIP BLADE!";
+          cueText = oneBtn ? "TAP — TONGS FLIP!" : "TAP [FLIP] — FLIP GEAR!";
           cueTone = "cue-cyan";
         } else if (n.type === "quench") {
           cueText = "TAP — WATER QUENCH!";
           cueTone = "cue-cyan";
         }
-      } else if (this.songBeat < 6.5) {
+      } else if (this.songBeat < 6) {
         cueText = "WARMING UP THE ANVIL...";
         cueTone = "cue-gold";
       }
@@ -946,8 +984,9 @@ export class ForgeScene {
     const cue = this._getApproachingCueNote();
     const practice = this.app.settings.practiceMode;
     const oneBtn = this.app.settings.oneButtonMode;
+    const item = this.currentItem || { name: "Gear", accent: "#ffe074" };
 
-    // 1. Active Burn Hold Heat Gauge directly above the Brick Furnace!
+    // 1. Active Burn Hold Heat Gauge
     if (this.activeHoldNote && this.activeHoldNote.state === "holding") {
       const n = this.activeHoldNote;
       const dur = Math.max(0.1, n.endBeat - n.beat);
@@ -979,7 +1018,7 @@ export class ForgeScene {
       uiCtx.restore();
     }
 
-    // 2. Melatonin Shrinking Beat Rings & Crisp Key Badges (world x4 -> 1280x720!)
+    // 2. Melatonin Shrinking Beat Rings & Key Badges
     if (cue) {
       const { note, beatsUntil } = cue;
       const showRing = practice || Boolean(note.label);
@@ -1016,9 +1055,7 @@ export class ForgeScene {
         uiCtx.stroke();
 
         let text = badge;
-        if (note.label && !practice) {
-          text = note.type === "flip" && oneBtn ? `TAP [${tapWord}] TO FLIP THE BLADE!` : note.label;
-        }
+        if (note.label && !practice) text = note.label;
         uiCtx.globalAlpha = 1;
         uiCtx.font = compact ? '900 22px "Segoe UI", system-ui, sans-serif' : '800 16px "Segoe UI", system-ui, sans-serif';
         const tw = uiCtx.measureText(text).width + (compact ? 36 : 28);
@@ -1041,9 +1078,11 @@ export class ForgeScene {
       }
     }
 
-    // 3. Practice Mode Bottom Melatonin Timing Meter
+    // 3. Practice Mode Timing Meter
     if (practice) {
       const mw = compact ? 420 : 340, mx = (1280 - mw) / 2, my = 676;
+      const gWin = this.goodWin;
+      const pWin = this.perfectWin;
       uiCtx.save();
       this._roundRect(uiCtx, mx - 90, my - 22, mw + 180, 44, 8);
       uiCtx.fillStyle = "rgba(18, 12, 26, 0.88)";
@@ -1054,15 +1093,15 @@ export class ForgeScene {
 
       uiCtx.fillStyle = "#4d3c5c";
       uiCtx.fillRect(mx, my - 4, mw, 8);
-      const sweetW = Math.round((PERFECT_WIN / GOOD_WIN) * mw);
+      const sweetW = Math.round((pWin / gWin) * mw);
       uiCtx.fillStyle = "#ffe074";
       uiCtx.fillRect(Math.round(mx + (mw - sweetW) / 2), my - 6, sweetW, 12);
       uiCtx.fillStyle = "#ffffff";
       uiCtx.fillRect(639, my - 13, 3, 26);
 
       this.recentDeltas.forEach((d, idx) => {
-        const clamped = Math.max(-GOOD_WIN, Math.min(GOOD_WIN, d.delta));
-        const px = Math.round(640 + (clamped / GOOD_WIN) * (mw / 2));
+        const clamped = Math.max(-gWin, Math.min(gWin, d.delta));
+        const px = Math.round(640 + (clamped / gWin) * (mw / 2));
         const isNewest = idx === this.recentDeltas.length - 1;
         uiCtx.fillStyle = d.quality === "perfect" ? "#ffffff" : d.quality === "early" ? "#84e8ff" : "#ff9b54";
         uiCtx.globalAlpha = isNewest ? 1.0 : 0.4;
@@ -1081,65 +1120,61 @@ export class ForgeScene {
       uiCtx.restore();
     }
 
-    // 4. Clean Top HUD Strip (slim progress bar + beat dot on mobile portrait!)
-    const totalB = this.requestedSwordId !== null ? COMMISSION_END_BEAT : TOTAL_BEATS;
-    const prog = Math.max(0, Math.min(1, this.songBeat / totalB));
+    // 4. Clean Top HUD Strip
+    const prog = Math.max(0, Math.min(1, this.songBeat / Math.max(1, this.endBeatLimit)));
     uiCtx.save();
     if (compact) {
       uiCtx.fillStyle = "#362742";
       uiCtx.fillRect(0, 0, 1280, 10);
-      uiCtx.fillStyle = SWORDS[this.currentSwordId].accent;
+      uiCtx.fillStyle = item.accent;
       uiCtx.fillRect(0, 0, Math.round(1280 * prog), 10);
     } else {
-      uiCtx.fillStyle = "rgba(18, 12, 26, 0.80)";
+      uiCtx.fillStyle = "rgba(18, 12, 26, 0.84)";
       uiCtx.fillRect(0, 0, 1280, 44);
       uiCtx.fillStyle = "#362742";
       uiCtx.fillRect(0, 0, 1280, 5);
-      uiCtx.fillStyle = SWORDS[this.currentSwordId].accent;
+      uiCtx.fillStyle = item.accent;
       uiCtx.fillRect(0, 0, Math.round(1280 * prog), 5);
 
       uiCtx.textBaseline = "middle";
-      uiCtx.font = '800 16px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = '800 15px "Segoe UI", system-ui, sans-serif';
       uiCtx.textAlign = "left";
-      uiCtx.fillStyle = SWORDS[this.currentSwordId].accent;
-      const hdrText =
-        this.requestedSwordId !== null
-          ? `COMMISSION FORGE   •   ${SWORDS[this.currentSwordId].name.toUpperCase()}`
-          : `SWORD ${this.currentSwordId + 1} / 4   •   ${SWORDS[this.currentSwordId].name.toUpperCase()}`;
-      uiCtx.fillText(hdrText, 18, 25);
+      uiCtx.fillStyle = item.accent;
+      const rushTag = this.isRush ? "2× RUSH  •  " : "";
+      uiCtx.fillText(`${rushTag}GEAR ${this.currentQueueIdx + 1} / ${this.queue.length}  •  ${item.name.toUpperCase()}`, 18, 25);
 
       uiCtx.textAlign = "right";
-      const comboStr = this.combo >= 2 ? `${this.combo}x COMBO   •   ` : "";
+      const comboStr = this.combo >= 2 ? `${this.combo}x COMBO  •  ` : "";
       uiCtx.fillStyle = "#fff5e2";
-      uiCtx.fillText(`${comboStr}${this.score} PTS   •   [ESC] PAUSE`, 1262, 25);
+      uiCtx.fillText(`${comboStr}${this.score} PTS  •  [ESC] PAUSE`, 1262, 25);
     }
 
     const beatPulse = 1 - ((this.songBeat % 1) + 1) % 1;
     const pulseR = (compact ? 6.5 : 4.5) + beatPulse * beatPulse * (compact ? 7 : 5.5);
-    uiCtx.fillStyle = "#ff596c";
+    uiCtx.fillStyle = this.isRush ? "#ffe074" : "#ff596c";
     uiCtx.beginPath();
     uiCtx.arc(640, compact ? 28 : 25, pulseR, 0, Math.PI * 2);
     uiCtx.fill();
 
-    if (this.swordToast.timer > 0) {
-      const alpha = Math.min(1, this.swordToast.timer * 1.8);
+    if (this.gearToast.timer > 0) {
+      const alpha = Math.min(1, this.gearToast.timer * 1.8);
       uiCtx.globalAlpha = alpha;
-      const bw = compact ? 620 : 460, bh = compact ? 78 : 62;
+      const bw = compact ? 640 : 490, bh = compact ? 78 : 62;
       const bx = (1280 - bw) / 2, by = compact ? 48 : 60;
       this._roundRect(uiCtx, bx, by, bw, bh, 10);
-      uiCtx.fillStyle = "rgba(18, 12, 26, 0.90)";
+      uiCtx.fillStyle = "rgba(18, 12, 26, 0.92)";
       uiCtx.fill();
       uiCtx.lineWidth = 2.5;
-      uiCtx.strokeStyle = SWORDS[this.currentSwordId].accent;
+      uiCtx.strokeStyle = item.accent;
       uiCtx.stroke();
 
       uiCtx.textAlign = "center";
-      uiCtx.font = compact ? '900 24px "Segoe UI", system-ui, sans-serif' : '900 20px "Segoe UI", system-ui, sans-serif';
-      uiCtx.fillStyle = SWORDS[this.currentSwordId].accent;
-      uiCtx.fillText(this.swordToast.title, 640, by + (compact ? 28 : 23));
-      uiCtx.font = compact ? '700 17px "Segoe UI", system-ui, sans-serif' : '600 14px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = compact ? '900 22px "Segoe UI", system-ui, sans-serif' : '900 18px "Segoe UI", system-ui, sans-serif';
+      uiCtx.fillStyle = item.accent;
+      uiCtx.fillText(this.gearToast.title, 640, by + (compact ? 28 : 23));
+      uiCtx.font = compact ? '700 16px "Segoe UI", system-ui, sans-serif' : '600 14px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = "#efe2f5";
-      uiCtx.fillText(this.swordToast.subtitle, 640, by + (compact ? 56 : 45));
+      uiCtx.fillText(this.gearToast.subtitle, 640, by + (compact ? 56 : 45));
     }
     uiCtx.restore();
   }

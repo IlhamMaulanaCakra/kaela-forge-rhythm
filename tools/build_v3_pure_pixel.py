@@ -72,6 +72,12 @@ def build_manifest(meta):
         {"id": "furnace_fire",      "label": "Furnace Fire (Roaring)",             "sheet": "furnace_fire",   "start": 8, "end": 11,"fps": 10, "loop": True, "category": "Mascots & Props"},
         {"id": "bellows",           "label": "Forge Bellows",                      "sheet": "bellows",        "start": 0, "end": 3, "fps": 6,  "loop": True, "category": "Mascots & Props"},
         {"id": "quench_fx",         "label": "Quench Splash & Steam",              "sheet": "quench_fx",      "start": 0, "end": 7, "fps": 10, "loop": True, "category": "Mascots & Props"},
+
+        # All 20 Minecraft Gear Forge Progressions
+        {"id": "gear_iron",         "label": "Iron Tools & Sword (5x5 Stages)",    "sheet": "gear_sheet",     "start": 0,  "end": 24, "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
+        {"id": "gear_gold",         "label": "Gold Tools & Sword (5x5 Stages)",    "sheet": "gear_sheet",     "start": 25, "end": 49, "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
+        {"id": "gear_diamond",      "label": "Diamond Tools & Sword (5x5 Stages)", "sheet": "gear_sheet",     "start": 50, "end": 74, "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
+        {"id": "gear_netherite",    "label": "Netherite Tools & Sword (5x5)",      "sheet": "gear_sheet",     "start": 75, "end": 99, "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
     ]
     return {"version": 3, "pixelScale": 1, "canvasWidth": 320, "canvasHeight": 180, "sheets": meta, "animations": animations}
 

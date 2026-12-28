@@ -1,15 +1,18 @@
 /**
- * Daytime 2D Flat Minecraft-Style Cave Mining Rhythm Stage (Native 320x180 V3 Retro Pure 16-Bit Pixel Art!).
+ * 2D Flat Minecraft-Style Cave Mining Rhythm Stage (Native 320x180 V3 Retro Pure 16-Bit Pixel Art!).
  * Plays "Time to Explore!" (126.000 BPM, exact analyzed timing).
  *
- * Strictly 1-Button (SPACE / Z / Left-Click):
- *   - Tap on Beat:        Multi-hit Pickaxe Mining (same spot 2-4x w/ 16x16 Minecraft crack stages -> SHATTER & walk right!)
- *   - Tap on Dark Cue:    Place a flickering Wall Torch when the tunnel gets dark (single torch hand-off — zero duplicate!)
- *   - Hold & Release:     Two-Handed Heavy Overhead Pickaxe Power-Charge -> Release on DING for a MASSIVE Cleave shattering dense Ore Veins!
+ * Key Lore & Mechanics:
+ *   - Choose ONE mine per session: Overworld Mineshaft, Deepslate Caverns, or The Nether!
+ *   - Strict MC-Style RNG Ore Spawns + Fog-of-War: Kaela can ONLY see the rock/ore directly exposed
+ *     in front of her; deeper unmined blocks to the right stay hidden in unexplored dark shadow!
+ *   - Live Mining Backpack Capacity (12 -> 20 -> 30 -> 45): Tracks bag slots live; if full, smartly
+ *     prioritizes rarer ores (Ancient Debris > Diamond > Gold > Iron > Quartz > Coal)!
+ *   - Strictly 1-Button (SPACE / Click / Touch): Tap to Mine & Place Torch, Hold -> Release for Ore Veins!
  */
 import { ParticleSystem } from "./particles.js";
+import { ORES, createEmptyInventory, MINE_BY_ID } from "./gameData.js";
 import {
-  MINE_BIOMES,
   MINE_TOTAL_BEATS,
   mineBeatToSec,
   mineSecToBeat,
@@ -21,19 +24,20 @@ const GOOD_WIN = 0.155;
 const RELEASE_WIN = 0.175;
 
 const TILE = 16;          // Native 16x16 authentic Minecraft blocks on 320x180 V3 Retro canvas!
+const FOG_TILE = 27;      // Unexplored Fog-of-War dark rock tile!
 const TUNNEL_TOP = 3;     // rows 0..2 solid ceiling
-const TUNNEL_BOT = 8;     // rows 3..8 open tunnel; rows 9..11 solid stone floor (y=144..180)!
-const KAELA_X = 88;       // 80x80 V3 Mining Kaela -> feet at y=68+76=144 flush on floor!
+const TUNNEL_BOT = 8;     // rows 3..8 open tunnel; rows 9..11 solid floor (y=144..180)!
+const KAELA_X = 88;       // 80x80 V3 Mining Kaela -> feet flush on floor!
 const KAELA_Y = 68;
-const ACTIVE_COL_X = 144; // Active rock/ore block face directly touching Kaela's pickaxe impact!
+const ACTIVE_COL_X = 144; // Active exposed rock/ore face directly touching Kaela's pickaxe!
 
 export class MiningScene {
   constructor(app) {
     this.app = app;
     this.particles = new ParticleSystem();
 
-    this.biomeId = 0;
-    this.biome = MINE_BIOMES[0];
+    this.mineId = "mineshaft";
+    this.mine = MINE_BY_ID.mineshaft;
     this.notes = [];
     this.columns = [];
 
@@ -47,17 +51,20 @@ export class MiningScene {
     this.songBeat = 0;
     this.localTime = 0;
 
-    // 2D Cave Scroll & World Progression (in columns)
+    // 2D Cave Scroll, Fog-of-War & Backpack
     this.currentCol = 0;
     this.visualCol = 0;
     this.placedTorches = [-4, -1];
-    this.pendingTorchCol = null; // Placed right on frame 2 of torch_hit so there are NEVER 2 torches at once!
+    this.pendingTorchCol = null;
     this.darkness = 0;
     this.torchFlash = 0;
     this.darkTripTimer = 0;
 
     this.poppedOres = [];
-    this.oresCollected = [0, 0, 0];
+    this.sessionBag = createEmptyInventory();
+    this.bagCount = 0;
+    this.bagCapacity = 12;
+    this.droppedOres = 0;
 
     // Rhythm Scoring & State
     this.score = 0;
@@ -66,7 +73,7 @@ export class MiningScene {
     this.counts = { perfect: 0, early: 0, late: 0, miss: 0 };
     this.recentDeltas = [];
 
-    this.action = null; // swing_hit | swing_miss | vein_cleave | vein_miss | torch_hit | torch_miss | find_ore
+    this.action = null;
     this.actionTimer = 0;
     this.actionDuration = 0;
     this.activeHoldNote = null;
@@ -79,10 +86,10 @@ export class MiningScene {
     this.resultAnimTime = 0;
   }
 
-  enter(biomeId = 0) {
-    this.biomeId = Math.max(0, Math.min(3, biomeId));
-    const built = buildMiningBeatmap(this.biomeId);
-    this.biome = built.biome;
+  enter(mineId = "mineshaft") {
+    this.mineId = MINE_BY_ID[mineId] ? mineId : "mineshaft";
+    const built = buildMiningBeatmap(this.mineId);
+    this.mine = built.mine;
     this.notes = built.notes;
     this.columns = built.columns;
 
@@ -106,7 +113,10 @@ export class MiningScene {
     this.darkTripTimer = 0;
 
     this.poppedOres = [];
-    this.oresCollected = [0, 0, 0];
+    this.sessionBag = createEmptyInventory();
+    this.bagCount = 0;
+    this.bagCapacity = this.app.getBackpackCapacity();
+    this.droppedOres = 0;
 
     this.score = 0;
     this.combo = 0;
@@ -121,11 +131,12 @@ export class MiningScene {
     this.fadeIn = 1.0;
     this.resultAnimTime = 0;
     this.toast = {
-      title: `DAYTIME EXPEDITION  •  ${this.biome.name.toUpperCase()}`,
-      subtitle: this.biome.subtitle,
+      title: `${this.mine.name.toUpperCase()}  •  ${this.mine.depthLabel}`,
+      subtitle: `${this.mine.dropsLabel}  (Backpack: 0/${this.bagCapacity})`,
       timer: 4.8,
     };
 
+    if (this.columns[0]) this.columns[0].revealFlash = 0.5;
     this.app.audio.startBGM(0, "mining");
     this.started = true;
   }
@@ -214,7 +225,6 @@ export class MiningScene {
     const quality = Math.abs(delta) <= PERFECT_WIN ? "perfect" : delta < 0 ? "early" : "late";
 
     if (note.type === "vein") {
-      // Begin Two-Handed Overhead Power-Charge (ZERO premature rock cracking!)
       note.state = "holding";
       note.judgment = quality;
       note.deltaMs = Math.round(delta * 1000);
@@ -250,12 +260,11 @@ export class MiningScene {
       note.judgment = quality;
       this.app.audio.playVeinShatter(quality);
       this._spawnBlockChips(20, true);
-      this._breakColumn(note.colIndex, true);
-      // Heavy Overhead Cleave frame (0.20s) followed seamlessly by Ore Discovery Smirk!
+      const lootMsg = this._breakColumn(note.colIndex, true);
       this._setAction("vein_cleave", 0.56);
       this.shakeTimer = 0.22;
       this.shakeMag = 3.2;
-      this._recordHit(quality, delta, ACTIVE_COL_X, 96, "CLEAVE!");
+      this._recordHit(quality, delta, ACTIVE_COL_X, 94, lootMsg || "CLEAVE!");
     } else {
       note.state = "miss";
       note.judgment = "miss";
@@ -273,18 +282,17 @@ export class MiningScene {
       colObj.shakeTimer = 0.14;
     }
 
-    const isOre = note.oreTier >= 0;
+    const isOre = Boolean(note.oreId);
     this.app.audio.playPickaxeHit(quality, note.isBreak, isOre);
     this._spawnBlockChips(note.isBreak ? 14 : 7, isOre);
 
     if (note.isBreak) {
-      this._breakColumn(note.colIndex, true);
+      const lootMsg = this._breakColumn(note.colIndex, true);
       this.shakeTimer = 0.13;
       this.shakeMag = quality === "perfect" ? 2.5 : 1.5;
       if (isOre) {
         this._setAction("find_ore", 0.42);
-        const oreName = this.biome.oreNames[note.oreTier];
-        this._recordHit(quality, delta, ACTIVE_COL_X, 98, `+${oreName.toUpperCase()}!`);
+        this._recordHit(quality, delta, ACTIVE_COL_X, 96, lootMsg || `+${ORES[note.oreId].short.toUpperCase()}!`);
       } else {
         this._setAction("swing_hit", 0.28);
         this._recordHit(quality, delta, ACTIVE_COL_X, 104);
@@ -299,7 +307,6 @@ export class MiningScene {
 
   _resolveTorchHit(note, quality, delta) {
     this.app.audio.playTorchPlace(quality);
-    // Queue mounting the permanent wall torch right when frame 2 slaps the wall (zero duplicate held+wall torch!)
     this.pendingTorchCol = Math.max(0, this.currentCol - 1);
     this.darkness = 0;
     this.torchFlash = 0.42;
@@ -308,23 +315,75 @@ export class MiningScene {
     this._recordHit(quality, delta, 134, 86, "TORCH LIT!");
   }
 
+  _addOreToBackpack(oreId) {
+    const oreInfo = ORES[oreId];
+    if (!oreInfo) return "skipped";
+
+    if (this.bagCount < this.bagCapacity) {
+      this.sessionBag[oreId] = (this.sessionBag[oreId] || 0) + 1;
+      this.bagCount++;
+      return "added";
+    }
+
+    // Smart Priority Backpack Swap: keep rarer ores over cheaper ones when full!
+    let lowestKey = null;
+    let lowestPrio = Infinity;
+    for (const [k, cnt] of Object.entries(this.sessionBag)) {
+      if (cnt > 0 && ORES[k] && ORES[k].priority < lowestPrio) {
+        lowestPrio = ORES[k].priority;
+        lowestKey = k;
+      }
+    }
+    this.droppedOres++;
+    if (lowestKey && oreInfo.priority > lowestPrio) {
+      this.sessionBag[lowestKey]--;
+      this.sessionBag[oreId] = (this.sessionBag[oreId] || 0) + 1;
+      return `swapped:${lowestKey}`;
+    }
+    return "full";
+  }
+
   _breakColumn(colIndex, collectOre = true) {
     const colObj = this.columns[colIndex];
-    if (!colObj || colObj.broken) return;
+    if (!colObj || colObj.broken) return "";
     colObj.broken = true;
     colObj.hitsDone = colObj.hitsTotal;
 
     if (colIndex >= this.currentCol) {
       this.currentCol = colIndex + 1;
+      // Fog-of-War Reveal! The newly exposed block directly in front of Kaela becomes visible NOW!
+      const nextCol = this.columns[this.currentCol];
+      if (nextCol) {
+        nextCol.revealFlash = 0.55;
+        if (nextCol.oreId === "diamond" || nextCol.oreId === "debris") {
+          this.particles.spawnSparkles(ACTIVE_COL_X + 18, 114, 8, 16, 16);
+        }
+      }
     }
 
-    if (collectOre && colObj.oreTier >= 0) {
-      const count = colObj.oreTier === 2 ? 3 : 1;
-      this.oresCollected[colObj.oreTier] += count;
-      const iconIdx = this.biome.oreIcons[colObj.oreTier];
-      for (let i = 0; i < count; i++) {
+    if (!collectOre || !colObj.oreId || colObj.yieldCount <= 0) return "";
+
+    const oreInfo = ORES[colObj.oreId];
+    let kept = 0;
+    let swappedFrom = null;
+    let hitFull = false;
+
+    for (let i = 0; i < colObj.yieldCount; i++) {
+      const res = this._addOreToBackpack(colObj.oreId);
+      if (res === "added") {
+        kept++;
+      } else if (res.startsWith("swapped:")) {
+        kept++;
+        swappedFrom = res.split(":")[1];
+      } else {
+        hitFull = true;
+      }
+    }
+
+    if (kept > 0) {
+      for (let i = 0; i < kept; i++) {
         this.poppedOres.push({
-          iconIdx,
+          iconIdx: oreInfo.iconIdx,
           x: ACTIVE_COL_X + 4 + (Math.random() - 0.5) * 8,
           y: 112 + (Math.random() - 0.5) * 8,
           vx: -24 - Math.random() * 24,
@@ -333,8 +392,17 @@ export class MiningScene {
           maxLife: 0.72 + i * 0.08,
         });
       }
-      this.particles.spawnSparkles(ACTIVE_COL_X + 6, 114, colObj.oreTier === 2 ? 14 : 7, 22, 18);
+      this.particles.spawnSparkles(ACTIVE_COL_X + 6, 114, colObj.isVein ? 14 : 7, 22, 18);
+      if (swappedFrom) {
+        return `+${kept} ${oreInfo.short.toUpperCase()} (SWAPPED ${ORES[swappedFrom].short.toUpperCase()})`;
+      }
+      return `+${kept} ${oreInfo.short.toUpperCase()}!`;
     }
+
+    if (hitFull) {
+      return `BAG FULL (${this.bagCount}/${this.bagCapacity})!`;
+    }
+    return "";
   }
 
   _spawnBlockChips(count, isOre) {
@@ -358,7 +426,14 @@ export class MiningScene {
     if (this.recentDeltas.length > 10) this.recentDeltas.shift();
 
     const label = customText || (quality === "perfect" ? "PERFECT!" : quality === "early" ? "EARLY" : "LATE");
-    const color = quality === "perfect" ? "#ffe074" : quality === "early" ? "#84e8ff" : "#ff9b54";
+    const color =
+      customText && customText.startsWith("BAG FULL")
+        ? "#ff9b54"
+        : quality === "perfect"
+        ? "#ffe074"
+        : quality === "early"
+        ? "#84e8ff"
+        : "#ff9b54";
     this.particles.spawnText(label, vx, vy, color);
   }
 
@@ -390,7 +465,6 @@ export class MiningScene {
 
     if (this.action) {
       this.actionTimer += dt;
-      // Mount the permanent wall torch cleanly on frame 2 of torch_hit (exact slap moment!)
       if (this.action === "torch_hit" && this.pendingTorchCol !== null && this.actionTimer >= 0.11) {
         if (!this.placedTorches.includes(this.pendingTorchCol)) {
           this.placedTorches.push(this.pendingTorchCol);
@@ -406,7 +480,7 @@ export class MiningScene {
       }
     }
 
-    // Smoothly auto-walk Kaela rightward between rock columns!
+    // Smoothly auto-walk Kaela rightward between exposed columns!
     const targetCol = this.songBeat < 8 ? Math.min(0, -2.2 + (this.songBeat / 8) * 2.2) : this.currentCol;
     const diff = targetCol - this.visualCol;
     if (Math.abs(diff) > 0.005) {
@@ -415,7 +489,7 @@ export class MiningScene {
       this.visualCol = targetCol;
     }
 
-    // Active Two-Handed Power-Charge pitch & sparkle aura!
+    // Active Two-Handed Power-Charge
     if (this.activeHoldNote) {
       const n = this.activeHoldNote;
       const dur = Math.max(0.1, n.endBeat - n.beat);
@@ -446,7 +520,7 @@ export class MiningScene {
       if (n.type === "torch" && n.state === "upcoming") {
         if (this.songBeat >= n.darkStartBeat && this.songBeat <= n.beat + 1.0) {
           const prog = Math.max(0, Math.min(1, (this.songBeat - n.darkStartBeat) / Math.max(1, n.beat - n.darkStartBeat)));
-          targetDark = Math.max(targetDark, prog * 0.84);
+          targetDark = Math.max(targetDark, prog * this.mine.darknessLevel);
         }
       }
     }
@@ -486,7 +560,6 @@ export class MiningScene {
       }
     }
 
-    // Popped flying ore items!
     for (let i = this.poppedOres.length - 1; i >= 0; i--) {
       const o = this.poppedOres[i];
       o.life += dt;
@@ -498,6 +571,7 @@ export class MiningScene {
 
     for (const colObj of this.columns) {
       if (colObj.shakeTimer > 0) colObj.shakeTimer = Math.max(0, colObj.shakeTimer - dt);
+      if (colObj.revealFlash > 0) colObj.revealFlash = Math.max(0, colObj.revealFlash - dt);
     }
 
     this.particles.update(dt);
@@ -519,7 +593,18 @@ export class MiningScene {
 
     const summary = this.getResultSummary();
     this.earnedRank = summary.rank;
+    this.app.commitMiningLoot(summary);
     this.app.updateResultsUI(summary);
+  }
+
+  getBagSummaryText() {
+    const parts = [];
+    for (const key of ["debris", "diamond", "gold", "iron", "quartz", "coal"]) {
+      if ((this.sessionBag[key] || 0) > 0) {
+        parts.push(`${ORES[key].short}:${this.sessionBag[key]}`);
+      }
+    }
+    return parts.length ? parts.join(" • ") : "No ores mined yet";
   }
 
   getResultSummary() {
@@ -527,19 +612,20 @@ export class MiningScene {
     const weighted = this.counts.perfect + (this.counts.early + this.counts.late) * 0.7;
     const accuracy = Math.round((weighted / total) * 100);
     const rank = accuracy >= 90 ? "S" : accuracy >= 78 ? "A" : accuracy >= 60 ? "B" : "C";
-    const totalOres = this.oresCollected[0] + this.oresCollected[1] + this.oresCollected[2];
 
     return {
       stage: "mining",
-      biomeId: this.biomeId,
-      biomeName: this.biome.name,
-      swordName: this.biome.swordName,
+      mineId: this.mineId,
+      mineName: this.mine.name,
       rank,
       score: this.score,
       accuracy,
       maxCombo: this.maxCombo,
-      oresCollected: [...this.oresCollected],
-      totalOres,
+      bag: { ...this.sessionBag },
+      bagCount: this.bagCount,
+      bagCapacity: this.bagCapacity,
+      droppedOres: this.droppedOres,
+      bagSummaryText: this.getBagSummaryText(),
       counts: { ...this.counts },
     };
   }
@@ -562,7 +648,7 @@ export class MiningScene {
     return best;
   }
 
-  // ==================== NATIVE 320x180 V3 RETRO CAVE RENDERING ====================
+  // ==================== NATIVE 320x180 V3 RETRO CAVE RENDERING + FOG OF WAR ====================
 
   render(ctx) {
     const sprites = this.app.sprites;
@@ -574,39 +660,43 @@ export class MiningScene {
       ctx.translate(sx, sy);
     }
 
-    ctx.fillStyle = this.biome.bgColor;
+    ctx.fillStyle = this.mine.bgColor;
     ctx.fillRect(0, 0, 320, 180);
 
     const minCol = Math.floor(this.visualCol - ACTIVE_COL_X / TILE) - 2;
     const maxCol = Math.ceil(this.visualCol + (320 - ACTIVE_COL_X) / TILE) + 2;
 
-    // 1. Native 16x16 Minecraft-Style Cave Tunnel Grid!
+    // 1. Native 16x16 Minecraft-Style Cave Tunnel Grid with TRUE FOG-OF-WAR!
     for (let c = minCol; c <= maxCol; c++) {
       const sx = Math.round(ACTIVE_COL_X + (c - this.visualCol) * TILE);
+      const isHiddenBehindWall = c > this.currentCol;
 
-      // Ceiling (0..2) & Floor (9..11)
+      // Ceiling (0..2) & Floor (9..11): hidden in Fog-of-War strictly beyond Kaela's exposed wall!
       for (let r = 0; r < 12; r++) {
         if (r >= TUNNEL_TOP && r <= TUNNEL_BOT) continue;
+        if (isHiddenBehindWall) {
+          sprites.drawFrame(ctx, "cave_tiles", FOG_TILE, sx, r * TILE);
+          continue;
+        }
         const hash = Math.abs((c * 37 + r * 17) ^ (c * 11));
-        let tIdx = this.biome.stoneTile;
-        if (r === 9 && hash % 7 === 0) tIdx = this.biome.floorAccentTile;
-        else if (hash % 11 === 0) tIdx = this.biome.oreTiles[0];
+        let tIdx = this.mine.stoneTile;
+        if (r === 9 && hash % 6 === 0) tIdx = this.mine.floorAccentTile;
         sprites.drawFrame(ctx, "cave_tiles", tIdx, sx, r * TILE);
       }
 
       // Recessed Back Wall (rows 3..8)
       for (let r = TUNNEL_TOP; r <= TUNNEL_BOT; r++) {
-        sprites.drawFrame(ctx, "cave_tiles", this.biome.wallTile, sx, r * TILE);
+        sprites.drawFrame(ctx, "cave_tiles", isHiddenBehindWall ? FOG_TILE : this.mine.wallTile, sx, r * TILE);
       }
 
-      // Oak Mineshaft Arches in open tunnel
+      // Oak Mineshaft Arches in Overworld Mineshaft open tunnel!
       const isOpen = c < 0 || (c < this.columns.length && this.columns[c].broken);
-      if (isOpen && ((c % 5) + 5) % 5 === 2) {
+      if (isOpen && this.mine.hasBeams && ((c % 5) + 5) % 5 === 2) {
         for (let r = TUNNEL_TOP; r <= TUNNEL_BOT; r++) {
           sprites.drawFrame(ctx, "cave_tiles", 20, sx, r * TILE);
         }
       }
-      if (isOpen) {
+      if (isOpen && this.mine.hasBeams) {
         sprites.drawFrame(ctx, "cave_tiles", 21, sx, TUNNEL_TOP * TILE);
       }
 
@@ -615,30 +705,43 @@ export class MiningScene {
         const colObj = c < this.columns.length ? this.columns[c] : null;
         const solid = colObj ? !colObj.broken : true;
         if (solid) {
+          // STRICT FOG-OF-WAR: Everything deeper than Kaela's exposed face (`c > currentCol`) is hidden dark rock!
+          if (isHiddenBehindWall) {
+            for (let r = TUNNEL_TOP; r <= TUNNEL_BOT; r++) {
+              sprites.drawFrame(ctx, "cave_tiles", FOG_TILE, sx, r * TILE);
+            }
+            continue;
+          }
+
+          // EXPOSED FACE (`c === currentCol`): Visible right in front of Kaela!
           const jitterX = colObj && colObj.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 2) : 0;
           for (let r = TUNNEL_TOP; r <= TUNNEL_BOT; r++) {
-            const isTargetRow = (r === 7);
-            let tIdx = this.biome.stoneTile;
+            const isTargetRow = r === 7;
+            let tIdx = this.mine.stoneTile;
             if (colObj && isTargetRow) {
               tIdx = colObj.tileIdx;
-            } else if (colObj && r === 6 && colObj.oreTier >= 1) {
+            } else if (colObj && r === 6 && (colObj.isVein || colObj.oreId === "diamond" || colObj.oreId === "debris")) {
               tIdx = colObj.tileIdx;
-            } else if (((c * 13 + r * 29) & 15) === 0) {
-              tIdx = this.biome.oreTiles[0];
             }
             sprites.drawFrame(ctx, "cave_tiles", tIdx, sx + jitterX, r * TILE);
 
-            // Progressive Minecraft Crack Overlay ONLY from actual pickaxe hits (never premature cracks during windup!)
-            if (colObj && (isTargetRow || (r === 6 && colObj.oreTier >= 1)) && colObj.hitsDone > 0) {
+            // Progressive Minecraft Crack Overlay ONLY from actual pickaxe hits!
+            if (colObj && (isTargetRow || (r === 6 && colObj.isVein)) && colObj.hitsDone > 0) {
               const crackFrame = Math.min(4, Math.ceil((colObj.hitsDone / Math.max(1, colObj.hitsTotal)) * 4));
               sprites.drawFrame(ctx, "mine_cracks", crackFrame, sx + jitterX, r * TILE);
             }
           }
 
-          // Shimmering Energy Pulse on Active Dense Ore Vein (brightens while Kaela charges her heavy pickaxe cleave!)
+          // Subtle reveal shimmer the moment a new block emerges from Fog-of-War!
+          if (colObj && colObj.revealFlash > 0) {
+            ctx.fillStyle = `rgba(255, 250, 224, ${Math.min(0.42, colObj.revealFlash * 0.75)})`;
+            ctx.fillRect(sx, TUNNEL_TOP * TILE, TILE, (TUNNEL_BOT - TUNNEL_TOP + 1) * TILE);
+          }
+
+          // Shimmering Energy Pulse on Active Dense Ore Vein!
           if (colObj && colObj.isVein && c === this.currentCol) {
             const charging = this.activeHoldNote && this.activeHoldNote.colIndex === c;
-            const pulse = charging ? 0.55 + 0.35 * Math.sin(this.localTime * 18) : 0.28 + 0.25 * Math.sin(this.localTime * 8);
+            const pulse = charging ? 0.55 + 0.35 * Math.sin(this.localTime * 18) : 0.30 + 0.25 * Math.sin(this.localTime * 8);
             ctx.fillStyle = `rgba(255, 242, 148, ${pulse})`;
             ctx.fillRect(sx + 3 + jitterX, 7 * TILE + 3, 2, 2);
             ctx.fillRect(sx + 10 + jitterX, 7 * TILE + 9, 2, 2);
@@ -651,6 +754,16 @@ export class MiningScene {
           }
         }
       }
+    }
+
+    // Soft Fog-of-War Shadow Edge strictly to the right of the exposed rock face!
+    const fogEdgeX = Math.round(ACTIVE_COL_X + (this.currentCol - this.visualCol + 1) * TILE);
+    if (fogEdgeX < 320) {
+      const fogGrad = ctx.createLinearGradient(fogEdgeX - 4, 0, Math.min(320, fogEdgeX + 26), 0);
+      fogGrad.addColorStop(0, "rgba(10, 7, 16, 0.25)");
+      fogGrad.addColorStop(1, "rgba(8, 6, 14, 0.92)");
+      ctx.fillStyle = fogGrad;
+      ctx.fillRect(Math.max(0, fogEdgeX - 4), 0, 324 - Math.max(0, fogEdgeX - 4), 180);
     }
 
     // 2. Flickering Mounted Wall Torches!
@@ -666,7 +779,7 @@ export class MiningScene {
       sprites.drawFrame(ctx, "mine_torch", torchFrame, tx, 80);
     }
 
-    // 3. Native 80x80 V3 Retro Mining Kaela (Coat ON, unclipped overhead Power-Charge!)
+    // 3. Native 80x80 V3 Retro Mining Kaela (Coat ON!)
     const cue = this._getApproachingCueNote();
     const pose = this._resolveKaelaPose(cue);
     sprites.drawFrame(ctx, pose.sheet, pose.frame, KAELA_X, KAELA_Y);
@@ -709,18 +822,15 @@ export class MiningScene {
       return { sheet: "kaela_mine_results", frame: 4 + f };
     }
 
-    // Active Two-Handed Overhead Pickaxe Power-Charge!
     if (this.activeHoldNote && this.activeHoldNote.state === "holding") {
       const beatsLeft = this.activeHoldNote.endBeat - this.songBeat;
-      if (beatsLeft <= 0.36) return { sheet: "kaela_mine_charge", frame: 3 }; // Peak white-gold DING gleam!
+      if (beatsLeft <= 0.36) return { sheet: "kaela_mine_charge", frame: 3 };
       return { sheet: "kaela_mine_charge", frame: 1 + (Math.floor(this.localTime * 8) % 2) };
     }
 
-    // Active hit/cleave/torch/discovery animation!
     if (this.action) {
       const p = Math.min(0.999, this.actionTimer / Math.max(0.05, this.actionDuration));
       if (this.action === "vein_cleave") {
-        // Massive Overhead Cleave (0..0.38) -> Proud Ore Discovery Smirk (0.38..1.0)!
         if (p < 0.38) return { sheet: "kaela_mine_charge", frame: 4 };
         const ff = Math.min(3, Math.floor(((p - 0.38) / 0.62) * 4));
         return { sheet: "kaela_mine_find", frame: ff };
@@ -733,7 +843,6 @@ export class MiningScene {
         return { sheet: "kaela_mine_swing", frame: 6 };
       }
       if (this.action === "torch_hit") {
-        // Frame 1 (reach w/ lit torch) -> Frame 2 (hand on mounted wall torch — zero double torch!) -> Frame 3 (cool nod)!
         const f = p < 0.24 ? 1 : p < 0.68 ? 2 : 3;
         return { sheet: "kaela_mine_torch", frame: f };
       }
@@ -743,7 +852,6 @@ export class MiningScene {
       }
     }
 
-    // Approaching Cue Windup!
     if (cue) {
       const { note, beatsUntil } = cue;
       const prog = 1 - Math.max(0, beatsUntil) / Math.max(0.5, note.cueBeats);
@@ -765,7 +873,8 @@ export class MiningScene {
   }
 
   getMobileCueState() {
-    const oreSummary = `${this.biome.oreNames[0]}: ${this.oresCollected[0]}  •  ${this.biome.oreNames[1]}: ${this.oresCollected[1]}  •  ${this.biome.oreNames[2]}: ${this.oresCollected[2]}`;
+    const bagTag = `BAG ${this.bagCount}/${this.bagCapacity}`;
+    const loot = this.getBagSummaryText();
     let cueText = "TAP / HOLD ON THE BEAT!";
     let cueTone = "";
     let holdProgress = null;
@@ -788,28 +897,29 @@ export class MiningScene {
       const cue = this._getApproachingCueNote();
       if (cue && (this.app.settings.practiceMode || Boolean(cue.note.label) || cue.note.type === "torch")) {
         const n = cue.note;
+        const oreLabel = n.oreId ? ORES[n.oreId].short.toUpperCase() : "ROCK";
         if (n.type === "torch") {
           cueText = "TAP NOW — PLACE TORCH!";
           cueTone = "cue-orange";
         } else if (n.type === "vein") {
-          cueText = `HOLD & RELEASE — CLEAVE ${this.biome.oreNames[2].toUpperCase()}!`;
+          cueText = `HOLD & RELEASE — CLEAVE ${oreLabel} VEIN!`;
           cueTone = "cue-gold";
         } else if (n.isBreak) {
-          cueText = `TAP — BREAK BLOCK! (${n.hitTotal}/${n.hitTotal})`;
+          cueText = `TAP — BREAK ${oreLabel}! (${n.hitTotal}/${n.hitTotal})`;
           cueTone = "cue-gold";
         } else {
-          cueText = `TAP — MINE BLOCK (${n.hitIndex + 1}/${n.hitTotal})`;
+          cueText = `TAP — MINE ${oreLabel} (${n.hitIndex + 1}/${n.hitTotal})`;
           cueTone = "cue-cyan";
         }
       } else if (this.songBeat < 8) {
-        cueText = "ENTERING CAVE — GET READY!";
+        cueText = `ENTERING ${this.mine.shortName.toUpperCase()}...`;
         cueTone = "cue-cyan";
       }
     }
 
     return {
-      title: this.biome.name.toUpperCase(),
-      sub: oreSummary,
+      title: `${this.mine.shortName.toUpperCase()}  •  ${bagTag}`,
+      sub: loot,
       score: this.score,
       combo: this.combo,
       cueText,
@@ -817,11 +927,11 @@ export class MiningScene {
       holdProgress,
       holding,
       padMain: holding ? "HOLDING — RELEASE ON DING!" : "TAP / HOLD TO MINE",
-      padSub: "Tap to Mine & Torch • Hold → Release for Ore Veins",
+      padSub: "Tap to Mine & Torch • Hold → Release for Dense Ore Veins",
     };
   }
 
-  // ==================== 1280x720 RAZOR-SHARP UI OVERLAY (exact 4x map!) ====================
+  // ==================== 1280x720 RAZOR-SHARP UI OVERLAY ====================
 
   renderUI(uiCtx) {
     const compact = this.app.isCompactPortrait();
@@ -831,7 +941,7 @@ export class MiningScene {
     const cue = this._getApproachingCueNote();
     const practice = this.app.settings.practiceMode;
 
-    // 1. Active Power-Charge Gauge directly above Kaela & Dense Ore Vein!
+    // 1. Active Power-Charge Gauge
     if (this.activeHoldNote && this.activeHoldNote.state === "holding") {
       const n = this.activeHoldNote;
       const dur = Math.max(0.1, n.endBeat - n.beat);
@@ -846,7 +956,7 @@ export class MiningScene {
       uiCtx.lineWidth = 3;
       uiCtx.stroke();
 
-      uiCtx.fillStyle = prog >= 0.86 ? "#fffce0" : this.biome.accent;
+      uiCtx.fillStyle = prog >= 0.86 ? "#fffce0" : this.mine.accent;
       uiCtx.fillRect(bx, by, Math.round(Math.min(1, prog) * bw), bh);
       uiCtx.strokeStyle = "#ffffff";
       uiCtx.lineWidth = 3;
@@ -856,24 +966,25 @@ export class MiningScene {
       uiCtx.textAlign = "center";
       uiCtx.lineWidth = 5;
       uiCtx.strokeStyle = "#181122";
-      const lbl = prog >= 0.84 ? "RELEASE TO CLEAVE!" : `CHARGING PICKAXE...`;
+      const lbl = prog >= 0.84 ? "RELEASE TO CLEAVE!" : "CHARGING PICKAXE...";
       uiCtx.strokeText(lbl, bx + bw / 2, by - 16);
       uiCtx.fillStyle = prog >= 0.84 ? "#fffce0" : "#72f2ff";
       uiCtx.fillText(lbl, bx + bw / 2, by - 16);
       uiCtx.restore();
     }
 
-    // 2. Melatonin Shrinking Cue Ring & Crisp Action Prompt!
+    // 2. Melatonin Shrinking Cue Ring & Action Prompt
     if (cue) {
       const { note, beatsUntil } = cue;
       const showRing = practice || Boolean(note.label) || note.type === "torch";
       if (showRing) {
-        let tx = (ACTIVE_COL_X + 8) * 4; // 608
-        let ty = (7 * TILE + 8) * 4;     // 480
+        let tx = (ACTIVE_COL_X + 8) * 4;
+        let ty = (7 * TILE + 8) * 4;
         let col = "#72f2ff";
         const tapWord = compact ? "TAP" : "SPACE";
         const holdWord = compact ? "HOLD" : "HOLD SPACE";
-        let badge = `${tapWord}  •  MINE (${note.hitIndex + 1}/${note.hitTotal})`;
+        const oreTag = note.oreId ? ORES[note.oreId].short.toUpperCase() : "ROCK";
+        let badge = `${tapWord}  •  MINE ${oreTag} (${note.hitIndex + 1}/${note.hitTotal})`;
         if (note.type === "torch") {
           tx = 134 * 4;
           ty = 92 * 4;
@@ -881,10 +992,10 @@ export class MiningScene {
           badge = `${tapWord}  •  PLACE TORCH!`;
         } else if (note.type === "vein") {
           col = "#ffe074";
-          badge = `${holdWord}  •  POWER CLEAVE ${this.biome.oreNames[2].toUpperCase()}`;
+          badge = `${holdWord}  •  CLEAVE ${oreTag} VEIN!`;
         } else if (note.isBreak) {
-          col = this.biome.accent;
-          badge = `${tapWord}  •  BREAK! (${note.hitTotal}/${note.hitTotal})`;
+          col = note.oreId ? ORES[note.oreId].color : this.mine.accent;
+          badge = `${tapWord}  •  BREAK ${oreTag}! (${note.hitTotal}/${note.hitTotal})`;
         }
 
         const norm = Math.max(0, beatsUntil / Math.max(0.5, note.cueBeats));
@@ -927,7 +1038,7 @@ export class MiningScene {
       }
     }
 
-    // 3. Practice Mode Melatonin Timing Meter
+    // 3. Practice Mode Timing Meter
     if (practice) {
       const mw = compact ? 420 : 340, mx = (1280 - mw) / 2, my = 676;
       uiCtx.save();
@@ -967,33 +1078,37 @@ export class MiningScene {
       uiCtx.restore();
     }
 
-    // 4. Clean Top HUD Strip (slim progress + beat pulse on mobile portrait since full HUD sits right below!)
+    // 4. Clean Top HUD Strip (Live Backpack Fill + Ores Mined!)
     const prog = Math.max(0, Math.min(1, this.songBeat / MINE_TOTAL_BEATS));
     uiCtx.save();
     if (compact) {
       uiCtx.fillStyle = "#362742";
       uiCtx.fillRect(0, 0, 1280, 10);
-      uiCtx.fillStyle = this.biome.accent;
+      uiCtx.fillStyle = this.mine.accent;
       uiCtx.fillRect(0, 0, Math.round(1280 * prog), 10);
     } else {
-      uiCtx.fillStyle = "rgba(18, 12, 26, 0.84)";
+      uiCtx.fillStyle = "rgba(18, 12, 26, 0.86)";
       uiCtx.fillRect(0, 0, 1280, 46);
       uiCtx.fillStyle = "#362742";
       uiCtx.fillRect(0, 0, 1280, 5);
-      uiCtx.fillStyle = this.biome.accent;
+      uiCtx.fillStyle = this.mine.accent;
       uiCtx.fillRect(0, 0, Math.round(1280 * prog), 5);
 
       uiCtx.textBaseline = "middle";
-      uiCtx.font = '800 15px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = '800 14px "Segoe UI", system-ui, sans-serif';
       uiCtx.textAlign = "left";
-      uiCtx.fillStyle = this.biome.accent;
-      const oreSummary = `${this.biome.oreNames[0]}: ${this.oresCollected[0]}  •  ${this.biome.oreNames[1]}: ${this.oresCollected[1]}  •  ${this.biome.oreNames[2]}: ${this.oresCollected[2]}`;
-      uiCtx.fillText(`${this.biome.name.toUpperCase()}   |   ${oreSummary}`, 18, 26);
+      const bagFull = this.bagCount >= this.bagCapacity;
+      uiCtx.fillStyle = bagFull ? "#ff9b54" : this.mine.accent;
+      uiCtx.fillText(
+        `${this.mine.shortName.toUpperCase()}  |  BAG ${this.bagCount}/${this.bagCapacity}  |  ${this.getBagSummaryText()}`,
+        18,
+        26
+      );
 
       uiCtx.textAlign = "right";
-      const comboStr = this.combo >= 2 ? `${this.combo}x COMBO   •   ` : "";
+      const comboStr = this.combo >= 2 ? `${this.combo}x COMBO  •  ` : "";
       uiCtx.fillStyle = "#fff5e2";
-      uiCtx.fillText(`${comboStr}${this.score} PTS   •   [ESC] PAUSE`, 1262, 26);
+      uiCtx.fillText(`${comboStr}${this.score} PTS  •  [ESC] PAUSE`, 1262, 26);
     }
 
     const beatPulse = 1 - ((this.songBeat % 1) + 1) % 1;
@@ -1006,20 +1121,20 @@ export class MiningScene {
     if (this.toast.timer > 0) {
       const alpha = Math.min(1, this.toast.timer * 1.8);
       uiCtx.globalAlpha = alpha;
-      const bw = compact ? 660 : 540, bh = compact ? 78 : 62;
+      const bw = compact ? 680 : 580, bh = compact ? 78 : 62;
       const bx = (1280 - bw) / 2, by = compact ? 48 : 60;
       this._roundRect(uiCtx, bx, by, bw, bh, 10);
       uiCtx.fillStyle = "rgba(18, 12, 26, 0.92)";
       uiCtx.fill();
       uiCtx.lineWidth = 2.5;
-      uiCtx.strokeStyle = this.biome.accent;
+      uiCtx.strokeStyle = this.mine.accent;
       uiCtx.stroke();
 
       uiCtx.textAlign = "center";
       uiCtx.font = compact ? '900 22px "Segoe UI", system-ui, sans-serif' : '900 18px "Segoe UI", system-ui, sans-serif';
-      uiCtx.fillStyle = this.biome.accent;
+      uiCtx.fillStyle = this.mine.accent;
       uiCtx.fillText(this.toast.title, 640, by + (compact ? 28 : 23));
-      uiCtx.font = compact ? '700 17px "Segoe UI", system-ui, sans-serif' : '600 14px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = compact ? '700 16px "Segoe UI", system-ui, sans-serif' : '600 14px "Segoe UI", system-ui, sans-serif';
       uiCtx.fillStyle = "#efe2f5";
       uiCtx.fillText(this.toast.subtitle, 640, by + (compact ? 56 : 45));
     }

@@ -469,29 +469,33 @@ def _mc16(base, hi, sh, dk, seed=1, specks=None, brick=False, spiral=False):
 
 
 def gen_v3_cave_tiles():
-    """24 crisp 16x16 Minecraft-style blocks across all 4 Sword Request Biomes!"""
+    """28 crisp 16x16 Minecraft-style blocks for Overworld Mineshaft, Deepslate Caverns, The Nether & Fog-of-War!"""
     S_HI, S_MID, S_SH, S_DK   = (146, 150, 164, 255), (112, 116, 130, 255), (84, 88, 102, 255), (56, 58, 72, 255)
-    D_HI, D_MID, D_SH, D_DK   = (150, 118, 100, 255), (116, 86, 74, 255),   (86, 62, 54, 255),  (56, 38, 36, 255)
+    N_HI, N_MID, N_SH, N_DK   = (144, 72, 68, 255),   (112, 50, 50, 255),   (80, 34, 38, 255),  (50, 20, 26, 255)
     B_HI, B_MID, B_SH, B_DK   = (96, 92, 110, 255),   (68, 64, 80, 255),    (46, 44, 58, 255),  (28, 26, 38, 255)
     DS_HI, DS_MID, DS_SH, DS_DK = (104, 112, 138, 255), (72, 78, 102, 255), (48, 52, 74, 255),  (30, 32, 48, 255)
 
     ore_std   = [(2, 2, 3, 2), (9, 3, 4, 2), (4, 7, 3, 3), (11, 8, 3, 3), (3, 12, 4, 2)]
     ore_dense = [(1, 2, 4, 3), (7, 1, 5, 3), (3, 6, 5, 3), (10, 6, 4, 4), (2, 10, 4, 4), (8, 11, 5, 3)]
 
+    gold_sp = ((255, 250, 186, 255), (248, 198, 54, 255), (168, 112, 24, 255), ore_std)
+    iron_sp = ((244, 214, 186, 255), (208, 158, 124, 255), (144, 96, 72, 255), ore_std)
+    diam_sp = ((224, 255, 255, 255), (86, 236, 248, 255), (32, 152, 184, 255), ore_std)
+
     tiles = [
-        # Biome 0: Iron Cavern
+        # 0..4: Overworld Mineshaft (Stone, Back Wall, Coal, Iron, Gold!)
         _mc16(S_MID, S_HI, S_SH, S_DK, 1),
         _mc16((66, 68, 82, 255), (82, 86, 102, 255), (52, 54, 68, 255), (36, 38, 50, 255), 2, brick=True),
         _mc16(S_MID, S_HI, S_SH, S_DK, 3, specks=((82, 80, 96, 255), (44, 42, 54, 255), (22, 20, 30, 255), ore_std)),
-        _mc16(S_MID, S_HI, S_SH, S_DK, 4, specks=((244, 214, 186, 255), (208, 158, 124, 255), (144, 96, 72, 255), ore_std)),
-        _mc16(S_SH,  S_MID, S_DK, (42, 44, 58, 255), 5, specks=((255, 248, 232, 255), (228, 184, 146, 255), (156, 110, 82, 255), ore_dense)),
-        # Biome 1: Crimson Dripstone
-        _mc16(D_MID, D_HI, D_SH, D_DK, 11),
-        _mc16((68, 48, 46, 255), (86, 62, 58, 255), (52, 36, 36, 255), (36, 24, 26, 255), 12, brick=True),
-        _mc16(D_MID, D_HI, D_SH, D_DK, 13, specks=((255, 252, 255, 255), (224, 216, 228, 255), (162, 150, 168, 255), ore_std)),
-        _mc16(D_MID, D_HI, D_SH, D_DK, 14, specks=((255, 134, 134, 255), (236, 40, 58, 255), (150, 18, 34, 255), ore_std)),
-        _mc16(D_SH,  D_MID, D_DK, (40, 24, 28, 255), 15, specks=((255, 198, 206, 255), (255, 52, 82, 255), (168, 16, 44, 255), ore_dense)),
-        # Biome 2: Deep Basalt & Obsidian (w/ Ancient Debris!)
+        _mc16(S_MID, S_HI, S_SH, S_DK, 4, specks=iron_sp),
+        _mc16(S_MID, S_HI, S_SH, S_DK, 5, specks=gold_sp),
+        # 5..9: The Nether (Crimson Netherrack, Nether Brick Wall, Nether Quartz, Nether Redstone/Glow, Nether Gold Dense)
+        _mc16(N_MID, N_HI, N_SH, N_DK, 11),
+        _mc16((58, 28, 34, 255), (76, 38, 44, 255), (42, 20, 26, 255), (28, 14, 18, 255), 12, brick=True),
+        _mc16(N_MID, N_HI, N_SH, N_DK, 13, specks=((255, 252, 255, 255), (224, 216, 228, 255), (162, 150, 168, 255), ore_std)),
+        _mc16(N_MID, N_HI, N_SH, N_DK, 14, specks=((255, 134, 134, 255), (236, 40, 58, 255), (150, 18, 34, 255), ore_std)),
+        _mc16(N_SH,  N_MID, N_DK, (36, 16, 22, 255), 15, specks=((255, 250, 186, 255), (248, 198, 54, 255), (168, 112, 24, 255), ore_dense)),
+        # 10..14: Deep Basalt & Obsidian + Iconic Ancient Debris (14)!
         _mc16(B_MID, B_HI, B_SH, B_DK, 21),
         _mc16((42, 38, 52, 255), (56, 50, 68, 255), (32, 28, 42, 255), (20, 18, 28, 255), 22, brick=True),
         _mc16((52, 34, 84, 255), (78, 52, 122, 255), (36, 22, 62, 255), (22, 14, 42, 255), 23,
@@ -499,12 +503,12 @@ def gen_v3_cave_tiles():
         _mc16((42, 26, 72, 255), (92, 62, 148, 255), (28, 16, 52, 255), (18, 10, 34, 255), 24,
               specks=((176, 134, 242, 255), (112, 72, 178, 255), (56, 34, 98, 255), ore_std)),
         _mc16((126, 82, 68, 255), (176, 124, 104, 255), (86, 54, 46, 255), (54, 34, 30, 255), 25, spiral=True),
-        # Biome 3: Crystal Deepslate
+        # 15..19: Deepslate Caverns (Deepslate, Wall, Deepslate Gold, Deepslate Diamond, Dense Diamond Vein!)
         _mc16(DS_MID, DS_HI, DS_SH, DS_DK, 31),
         _mc16((38, 42, 62, 255), (52, 58, 84, 255), (28, 32, 48, 255), (18, 20, 34, 255), 32, brick=True),
-        _mc16(DS_MID, DS_HI, DS_SH, DS_DK, 33, specks=((255, 250, 186, 255), (248, 198, 54, 255), (168, 112, 24, 255), ore_std)),
-        _mc16(DS_MID, DS_HI, DS_SH, DS_DK, 34, specks=((224, 255, 255, 255), (86, 236, 248, 255), (32, 152, 184, 255), ore_std)),
-        _mc16(DS_SH, DS_MID, DS_DK, (20, 22, 36, 255), 35, specks=((255, 252, 212, 255), (110, 246, 252, 255), (242, 190, 56, 255), ore_dense)),
+        _mc16(DS_MID, DS_HI, DS_SH, DS_DK, 33, specks=gold_sp),
+        _mc16(DS_MID, DS_HI, DS_SH, DS_DK, 34, specks=diam_sp),
+        _mc16(DS_SH, DS_MID, DS_DK, (20, 22, 36, 255), 35, specks=((232, 255, 255, 255), (86, 244, 252, 255), (28, 142, 178, 255), ore_dense)),
     ]
 
     # 20 Oak Pillar, 21 Crossbeam, 22 Lava/Magma, 23 Mossy Stone
@@ -519,7 +523,151 @@ def gen_v3_cave_tiles():
 
     tiles.append(_mc16((236, 98, 34, 255), (255, 206, 72, 255), (186, 46, 28, 255), (124, 24, 24, 255), 44))
     tiles.append(_mc16(S_MID, S_HI, S_SH, S_DK, 45, specks=((128, 186, 96, 255), (86, 144, 68, 255), (54, 98, 48, 255), ore_std)))
+
+    # 24: Stone Diamond Ore (rare shallow Mineshaft spawn!)
+    tiles.append(_mc16(S_MID, S_HI, S_SH, S_DK, 46, specks=diam_sp))
+    # 25: Deepslate Iron Ore
+    tiles.append(_mc16(DS_MID, DS_HI, DS_SH, DS_DK, 47, specks=iron_sp))
+    # 26: Nether Gold Ore (standard gold nuggets in Crimson Netherrack!)
+    tiles.append(_mc16(N_MID, N_HI, N_SH, N_DK, 48, specks=gold_sp))
+    # 27: Fog-of-War Unexplored Rock Block (opaque shadowed silhouette hiding unmined ores ahead!)
+    tiles.append(_mc16((20, 16, 28, 255), (28, 23, 38, 255), (14, 11, 20, 255), (9, 7, 14, 255), 49))
     return tiles
+
+
+def gen_v3_gear_sheet():
+    """
+    Native 48x24 Pure 16-Bit Pixel Sheet of ALL 20 Forgeable Minecraft Tools & Weapons x 5 Forge Stages!
+      - Layout: cols = 5 (Stages 0..4), rows = 20 (matIdx * 5 + shapeIdx)
+      - Materials (matIdx 0..3): 0=Iron, 1=Gold, 2=Diamond, 3=Netherite
+      - Shapes  (shapeIdx 0..4): 0=Sword, 1=Pickaxe, 2=Axe, 3=Shovel, 4=Hoe
+      - Orientation: Handle on LEFT (x=3..32), Blade/Tool Head on RIGHT (x=15..45)
+        so `flipX: true` on the anvil places the wooden handle on the RIGHT inside Kaela's tongs!
+    """
+    fw, fh = 48, 24
+    sheet = PixelCanvas(fw * 5, fh * 20)
+
+    materials = [
+        # (hi, mid, sh, accent, handle_hi, handle_mid, handle_sh)
+        ((244, 248, 255, 255), (188, 200, 218, 255), (112, 124, 146, 255), (255, 255, 255, 255), W_WOOD_HI, W_WOOD_MID, W_WOOD_SH),
+        ((255, 252, 196, 255), (248, 202, 56, 255),  (170, 110, 22, 255),  (255, 246, 168, 255), W_WOOD_HI, W_WOOD_MID, W_WOOD_SH),
+        ((226, 255, 255, 255), (72, 234, 246, 255),  (24, 138, 172, 255),  (248, 255, 255, 255), W_WOOD_HI, W_WOOD_MID, W_WOOD_SH),
+        ((152, 136, 166, 255), (90, 78, 102, 255),   (48, 40, 58, 255),    (255, 192, 82, 255),  (110, 72, 58, 255), (78, 48, 42, 255), (48, 28, 28, 255)),
+    ]
+
+    for mat_idx, (m_hi, m_mid, m_sh, m_acc, h_hi, h_mid, h_sh) in enumerate(materials):
+        for shape_idx in range(5):
+            row = mat_idx * 5 + shape_idx
+            for stage in range(5):
+                c = PixelCanvas(fw, fh)
+
+                # Stage-driven heat metal palette!
+                if stage == 0:
+                    b_hi, b_mid, b_sh, b_acc = m_mid, m_sh, (38, 34, 48, 255), m_hi
+                elif stage == 1:
+                    b_hi, b_mid, b_sh, b_acc = PAL["FIRE_Y"], PAL["FIRE_O"], PAL["FIRE_R"], PAL["FIRE_W"]
+                elif stage == 2:
+                    b_hi, b_mid, b_sh, b_acc = PAL["FIRE_Y"], PAL["FIRE_O"], PAL["FIRE_D"], PAL["FIRE_W"]
+                elif stage == 3:
+                    b_hi, b_mid, b_sh, b_acc = PAL["FIRE_W"], PAL["FIRE_Y"], PAL["FIRE_O"], PAL["FIRE_W"]
+                else:
+                    b_hi, b_mid, b_sh, b_acc = m_hi, m_mid, m_sh, m_acc
+
+                if stage <= 1:
+                    # Raw ingot/ore billet (0) -> Glowing molten blank (1)
+                    if stage == 0:
+                        c.rect(12, 9, 24, 6, b_mid)
+                        c.hline(13, 9, 22, b_hi)
+                        c.hline(12, 14, 24, b_sh)
+                        # Material ore/crystal speckles so you can recognize the ingot!
+                        c.p(16, 11, m_hi); c.p(23, 12, m_hi); c.p(30, 11, m_acc)
+                        if mat_idx == 3:
+                            c.p(20, 11, m_acc); c.p(27, 12, m_acc)
+                    else:
+                        c.poly([(8, 10), (38, 8), (42, 12), (38, 16), (8, 14)], b_mid)
+                        c.hline(10, 10, 28, b_hi)
+                        c.hline(14, 12, 22, b_acc)
+                        c.hline(10, 14, 26, b_sh)
+                else:
+                    # Full recognizable Minecraft Tool / Weapon silhouette (stages 2, 3, 4)!
+                    if shape_idx == 0:
+                        # 0: SWORD (Handle x=4..12, Guard x=12..15, Broad Blade x=15..45)
+                        c.rect(4, 11, 8, 3, h_mid); c.hline(4, 11, 8, h_hi); c.hline(4, 13, 8, h_sh)
+                        c.rect(3, 10, 3, 5, m_sh if stage == 4 else b_sh)
+                        c.p(4, 11, m_acc if stage == 4 else b_hi)
+                        # Crossguard
+                        g_col = m_acc if (stage == 4 and mat_idx == 3) else (m_hi if stage == 4 else b_hi)
+                        c.rect(12, 6, 3, 13, b_sh)
+                        c.rect(12, 7, 3, 11, g_col if mat_idx != 0 else b_mid)
+                        c.vline(13, 7, 11, b_hi)
+                        # Tapered MC Sword Blade
+                        c.poly([(15, 8), (38, 8), (45, 12), (38, 16), (15, 16)], b_mid)
+                        c.hline(15, 9, 25, b_hi)
+                        c.hline(15, 15, 24, b_sh)
+                        c.hline(16, 12, 23, b_acc)
+                    elif shape_idx == 1:
+                        # 1: PICKAXE (Long Handle x=3..33, Sweeping Curved Dual-Point Head x=27..42, y=2..21!)
+                        c.rect(3, 11, 32, 3, h_mid); c.hline(3, 11, 32, h_hi); c.hline(3, 13, 32, h_sh)
+                        # Swept pickaxe arch
+                        c.poly([
+                            (28, 3), (34, 4), (39, 7), (41, 12), (39, 17), (34, 20), (28, 21),
+                            (33, 17), (36, 14), (36, 10), (33, 7),
+                        ], b_mid)
+                        # Highlight along outer front edge & collar
+                        c.line(30, 4, 38, 8, b_hi)
+                        c.line(39, 8, 40, 12, b_hi)
+                        c.line(40, 12, 38, 16, b_hi)
+                        c.line(38, 16, 30, 20, b_hi)
+                        c.rect(34, 9, 6, 6, b_mid)
+                        c.rect(35, 10, 4, 4, b_hi)
+                        c.vline(34, 10, 4, b_sh)
+                        c.p(28, 3, b_acc); c.p(28, 21, b_acc); c.p(40, 12, b_acc)
+                    elif shape_idx == 2:
+                        # 2: AXE (Long Handle x=3..35, Stout Poll y=13..16, Broad Curved Chopping Head UP y=3..13!)
+                        c.rect(3, 11, 34, 3, h_mid); c.hline(3, 11, 34, h_hi); c.hline(3, 13, 34, h_sh)
+                        # Axe head & heavy curved chopping edge sweeping upward
+                        c.poly([
+                            (26, 5), (32, 3), (39, 4), (42, 8), (41, 14), (36, 16), (32, 16), (31, 12), (26, 9),
+                        ], b_mid)
+                        c.line(27, 5, 32, 3, b_hi)
+                        c.line(32, 3, 39, 4, b_hi)
+                        c.line(39, 4, 41, 8, b_hi)
+                        c.hline(31, 15, 7, b_sh)
+                        c.rect(32, 10, 6, 4, b_sh)
+                        c.hline(28, 6, 11, b_acc)
+                    elif shape_idx == 3:
+                        # 3: SHOVEL (Long Handle x=3..29, Rounded-Tip Spade Scoop x=30..45, y=6..18!)
+                        c.rect(3, 11, 27, 3, h_mid); c.hline(3, 11, 27, h_hi); c.hline(3, 13, 27, h_sh)
+                        c.rect(28, 10, 3, 5, b_sh)
+                        c.poly([(30, 6), (39, 6), (44, 9), (45, 12), (44, 15), (39, 18), (30, 18)], b_mid)
+                        c.hline(31, 7, 9, b_hi)
+                        c.hline(31, 17, 9, b_sh)
+                        c.rect(33, 9, 8, 6, b_hi)
+                        c.hline(34, 12, 8, b_acc)
+                    else:
+                        # 4: HOE (Long Handle x=3..37, Sharp Hooked Farming Blade UP-LEFT x=24..40, y=3..11!)
+                        c.rect(3, 11, 35, 3, h_mid); c.hline(3, 11, 35, h_hi); c.hline(3, 13, 35, h_sh)
+                        c.poly([
+                            (24, 6), (31, 3), (39, 3), (41, 7), (40, 14), (35, 14), (35, 9), (28, 8),
+                        ], b_mid)
+                        c.line(25, 6, 31, 3, b_hi)
+                        c.hline(31, 3, 8, b_hi)
+                        c.hline(27, 7, 9, b_sh)
+                        c.p(25, 6, b_acc); c.hline(32, 4, 6, b_acc)
+
+                c.add_sel_outline("INK")
+
+                # Crisp un-outlined glint star floating cleanly off-blade on finished Stage 4!
+                if stage == 4:
+                    sx, sy = (38, 4) if shape_idx == 0 else (43, 4)
+                    c.p(sx, sy, "STAR")
+                    c.p(sx - 1, sy, b_acc)
+                    c.p(sx + 1, sy, b_acc)
+                    c.p(sx, sy - 1, b_acc)
+                    c.p(sx, sy + 1, b_acc)
+
+                sheet.blit(c, stage * fw, row * fh)
+    return sheet
 
 
 def gen_v3_mine_cracks():
@@ -640,6 +788,11 @@ def generate_all_v3_world(out_dir: Path):
     swords = gen_swords_sheet()
     swords.img.save(out_dir / "swords_sheet.png")
     meta["swords_sheet"] = {"file": "swords_sheet.png", "frameWidth": 48, "frameHeight": 24, "cols": 5, "rows": 4, "frames": 20}
+
+    gear = gen_v3_gear_sheet()
+    gear.img.save(out_dir / "gear_sheet.png")
+    meta["gear_sheet"] = {"file": "gear_sheet.png", "frameWidth": 48, "frameHeight": 24, "cols": 5, "rows": 20, "frames": 100}
+
     meta["vfx_sheet"]    = pack_strip(gen_vfx_and_ui_sheet(), out_dir / "vfx_sheet.png")
 
     # Native 16x16 V3 Retro Cave Mining Assets!
