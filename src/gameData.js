@@ -14,10 +14,10 @@ export const BOOKSHELF_MAX = 15;
 export const BOOKSHELF_COST = 35;
 
 export const MATERIALS = [
-  { id: "iron",      idx: 0, name: "Iron",      accent: "#c4d8ee", tier: 0, coinMult: 1.0,  coalCost: 1, forgeXp: 3, repairOre: "iron" },
-  { id: "gold",      idx: 1, name: "Gold",      accent: "#ffe074", tier: 1, coinMult: 1.55, coalCost: 1, forgeXp: 4, repairOre: "gold" },
-  { id: "diamond",   idx: 2, name: "Diamond",   accent: "#68eef8", tier: 2, coinMult: 3.1,  coalCost: 2, forgeXp: 6, repairOre: "diamond" },
-  { id: "netherite", idx: 3, name: "Netherite", accent: "#d8a8ff", tier: 3, coinMult: 6.4,  coalCost: 2, forgeXp: 10, repairOre: "debris" },
+  { id: "iron",      idx: 0, name: "Iron",      accent: "#c4d8ee", tier: 0, coinMult: 1.0,  coalCost: 1, forgeXp: 3, repairOre: "iron",    holdTargetPct: 0.55 },
+  { id: "gold",      idx: 1, name: "Gold",      accent: "#ffe074", tier: 1, coinMult: 1.55, coalCost: 1, forgeXp: 4, repairOre: "gold",    holdTargetPct: 0.64 },
+  { id: "diamond",   idx: 2, name: "Diamond",   accent: "#68eef8", tier: 2, coinMult: 3.1,  coalCost: 2, forgeXp: 6, repairOre: "diamond", holdTargetPct: 0.72 },
+  { id: "netherite", idx: 3, name: "Netherite", accent: "#d8a8ff", tier: 3, coinMult: 6.4,  coalCost: 2, forgeXp: 10, repairOre: "debris", holdTargetPct: 0.80 },
 ];
 
 export const GEAR_SHAPES = [
@@ -89,13 +89,13 @@ export const TOOL_STATS = {
  * Market Buy price is ~2.1x-2.4x Sell price to prevent market flip exploits.
  */
 export const ORES = {
-  coal:    { id: "coal",    name: "Coal",           short: "Coal",    iconIdx: 0,  color: "#a8aec6", sellCoins: 5,  buyCoins: 12,  xp: 1, reqHarvest: 0, priority: 1 },
-  iron:    { id: "iron",    name: "Iron Ore",       short: "Iron",    iconIdx: 1,  color: "#e6b898", sellCoins: 10, buyCoins: 24,  xp: 1, reqHarvest: 0, priority: 2 },
-  quartz:  { id: "quartz",  name: "Nether Quartz",  short: "Quartz",  iconIdx: 3,  color: "#f2ecf8", sellCoins: 12, buyCoins: 28,  xp: 4, reqHarvest: 1, priority: 3 },
-  lapis:   { id: "lapis",   name: "Lapis Lazuli",   short: "Lapis",   iconIdx: 12, color: "#6aa6ff", sellCoins: 15, buyCoins: 34,  xp: 3, reqHarvest: 1, priority: 4 },
-  gold:    { id: "gold",    name: "Gold Ore",       short: "Gold",    iconIdx: 9,  color: "#ffe074", sellCoins: 18, buyCoins: 40,  xp: 2, reqHarvest: 1, priority: 5 },
-  diamond: { id: "diamond", name: "Diamond",        short: "Diamond", iconIdx: 10, color: "#68eef8", sellCoins: 44, buyCoins: 98,  xp: 5, reqHarvest: 2, priority: 6 },
-  debris:  { id: "debris",  name: "Ancient Debris", short: "Debris",  iconIdx: 8,  color: "#d49a80", sellCoins: 72, buyCoins: 160, xp: 6, reqHarvest: 3, priority: 7 },
+  coal:    { id: "coal",    name: "Coal",           short: "Coal",    iconIdx: 0,  color: "#a8aec6", sellCoins: 5,  buyCoins: 12,  xp: 1, reqHarvest: 0, priority: 1, holdTargetPct: 0.54 },
+  iron:    { id: "iron",    name: "Iron Ore",       short: "Iron",    iconIdx: 1,  color: "#e6b898", sellCoins: 10, buyCoins: 24,  xp: 1, reqHarvest: 0, priority: 2, holdTargetPct: 0.58 },
+  quartz:  { id: "quartz",  name: "Nether Quartz",  short: "Quartz",  iconIdx: 3,  color: "#f2ecf8", sellCoins: 12, buyCoins: 28,  xp: 4, reqHarvest: 1, priority: 3, holdTargetPct: 0.62 },
+  lapis:   { id: "lapis",   name: "Lapis Lazuli",   short: "Lapis",   iconIdx: 12, color: "#6aa6ff", sellCoins: 15, buyCoins: 34,  xp: 3, reqHarvest: 1, priority: 4, holdTargetPct: 0.66 },
+  gold:    { id: "gold",    name: "Gold Ore",       short: "Gold",    iconIdx: 9,  color: "#ffe074", sellCoins: 18, buyCoins: 40,  xp: 2, reqHarvest: 1, priority: 5, holdTargetPct: 0.68 },
+  diamond: { id: "diamond", name: "Diamond",        short: "Diamond", iconIdx: 10, color: "#68eef8", sellCoins: 44, buyCoins: 98,  xp: 5, reqHarvest: 2, priority: 6, holdTargetPct: 0.74 },
+  debris:  { id: "debris",  name: "Ancient Debris", short: "Debris",  iconIdx: 8,  color: "#d49a80", sellCoins: 72, buyCoins: 160, xp: 6, reqHarvest: 3, priority: 7, holdTargetPct: 0.80 },
 };
 
 export const ORE_LIST = ["coal", "iron", "gold", "lapis", "diamond", "quartz", "debris"];
@@ -155,6 +155,7 @@ export function getGearMeta(materialId, shapeId) {
     coalCost: mat.coalCost,
     forgeXp: mat.forgeXp,
     repairOre: mat.repairOre,
+    holdTargetPct: mat.holdTargetPct ?? 0.62,
     baseReward: Math.max(25, Math.round((shp.baseCoins * mat.coinMult) / 5) * 5),
   };
 }
@@ -237,7 +238,7 @@ export const ENCHANTMENTS = {
     maxLevel: 3,
     shapes: ["pickaxe", "shovel", "axe", "hoe"],
     valueBonusPerLv: 0.28,
-    desc: "Pickaxe breaks hard blocks faster & widens hit window (+10ms/lv).",
+    desc: "Breaks tough stone faster and steadies your pickaxe swing.",
   },
   fortune: {
     id: "fortune",
@@ -425,17 +426,17 @@ export function getSpareToolAdvice(state) {
   );
 
   if (!pick || pick.material === "wood") {
-    return { level: "urgent", text: "Using Wooden Backup Pickaxe! Forge or buy an Iron/Diamond Pickaxe (plus a spare!) asap." };
+    return { level: "urgent", text: "Using Wooden Pickaxe! Forge or buy an Iron or Diamond Pickaxe soon." };
   }
   const durPct = pick.maxDurability > 0 ? pick.durability / pick.maxDurability : 1;
   if (durPct <= 0.30 && sparePicks.length === 0) {
-    return { level: "urgent", text: `Equipped ${getGearMeta(pick.material, "pickaxe").name} is low (${pick.durability}/${pick.maxDurability}) with NO spare! Repair at Anvil or forge a spare Pickaxe.` };
+    return { level: "urgent", text: `${getGearMeta(pick.material, "pickaxe").name} is running low (${pick.durability}/${pick.maxDurability}) with no spare! Repair or forge a spare.` };
   }
   if (hasNetherOrder && bestPickTier < 3) {
-    return { level: "warn", text: "Netherite order active! Forge or buy a Diamond Pickaxe so you can mine Ancient Debris in The Nether." };
+    return { level: "warn", text: "Netherite order active — a Diamond Pickaxe is needed to harvest Ancient Debris." };
   }
   if (sparePicks.length === 0) {
-    return { level: "tip", text: "Pro Tip: Forge at least 1 spare Pickaxe in Free Craft (or keep extra Coal + Iron) so you never get stuck on Wood mid-mine!" };
+    return { level: "tip", text: "Keep a spare Pickaxe in your chest so a mid-trip snap won't slow you down." };
   }
   return null;
 }
@@ -642,7 +643,7 @@ export const FOODS = {
     recipe: { crops: { potato: 2 }, ores: { coal: 1 } },
     recipeText: "2 Potato + 1 Coal",
     buffId: "steady_hands",
-    buffLabel: "+18ms Timing Forgiveness on Next Shift",
+    buffLabel: "Steadier Rhythm Timing on Next Shift",
   },
   golden_carrot: {
     id: "golden_carrot",
@@ -685,8 +686,8 @@ export const MINES = [
     id: "mineshaft",
     name: "Overworld Mineshaft",
     shortName: "Mineshaft",
-    depthLabel: "Y = 16 .. 48",
-    subtitle: "Best for Coal fuel & Iron! Light Gold, rare Lapis & ultra-rare Diamond.",
+    depthLabel: "Upper Tunnels",
+    subtitle: "Timber shafts rich in Coal and Iron, with light Gold and Lapis.",
     accent: "#c4d8ee",
     bgColor: "#202330",
     stoneTile: 0,
@@ -696,7 +697,7 @@ export const MINES = [
     darknessLevel: 0.78,
     oreTiles: { coal: 2, iron: 3, gold: 4, lapis: 28, diamond: 24 },
     usefulFor: ["iron", "gold"],
-    dropsLabel: "High Coal & Iron • Light Gold • Rare Lapis • Ultra-Rare Diamond",
+    dropsLabel: "Coal • Iron • Light Gold & Lapis",
     weights: [
       { ore: null,      weight: 33,  hits: 2, vein: false, yieldMin: 0, yieldMax: 0 },
       { ore: "coal",    weight: 28,  hits: 2, vein: false, yieldMin: 1, yieldMax: 2 },
@@ -710,8 +711,8 @@ export const MINES = [
     id: "badlands",
     name: "Badlands Gold Mesa",
     shortName: "Badlands",
-    depthLabel: "Y = 32 .. 80",
-    subtitle: "MC-lore Terracotta Mesa Mineshaft! Rich in Gold (for Netherite & Golden Carrots) + Coal & Iron.",
+    depthLabel: "Terracotta Shafts",
+    subtitle: "Sun-baked red rock shafts abundant in Gold, Coal, and Iron.",
     accent: "#ffae62",
     bgColor: "#2d1a14",
     stoneTile: 30,
@@ -721,7 +722,7 @@ export const MINES = [
     darknessLevel: 0.68,
     oreTiles: { gold: 32, gold_vein: 33, coal: 34, iron: 35 },
     usefulFor: ["gold", "netherite", "iron"],
-    dropsLabel: "Abundant Gold & Veins • Coal Fuel • Iron • Zero Diamond",
+    dropsLabel: "Rich Gold • Coal • Iron",
     weights: [
       { ore: null,   weight: 38, hits: 2, vein: false, yieldMin: 0, yieldMax: 0 },
       { ore: "gold", weight: 24, hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
@@ -734,8 +735,8 @@ export const MINES = [
     id: "deepslate",
     name: "Deepslate Caverns",
     shortName: "Deepslate",
-    depthLabel: "Y = -58",
-    subtitle: "Harsh deep slate (0 Coal): prime Lapis Lazuli & tighter MC-rate Diamond veins (~2.5/run)!",
+    depthLabel: "Deep Caverns",
+    subtitle: "Dark slate depths filled with Lapis Lazuli and prized Diamonds.",
     accent: "#68eef8",
     bgColor: "#141828",
     stoneTile: 15,
@@ -745,7 +746,7 @@ export const MINES = [
     darknessLevel: 0.90,
     oreTiles: { iron: 25, gold: 17, lapis: 29, diamond: 18, diamond_vein: 19 },
     usefulFor: ["diamond"],
-    dropsLabel: "Common Lapis & Iron • Tight Diamond (~2.5/run) • Low Gold • 0 Coal",
+    dropsLabel: "Lapis • Iron • Rare Diamonds (No Coal)",
     weights: [
       { ore: null,      weight: 50,  hits: 3, vein: false, yieldMin: 0, yieldMax: 0 },
       { ore: "iron",    weight: 18,  hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
@@ -759,8 +760,8 @@ export const MINES = [
     id: "nether",
     name: "The Nether",
     shortName: "The Nether",
-    depthLabel: "Y = 15 (Lava Sea)",
-    subtitle: "High-XP Quartz, Nether Gold & rare Ancient Debris (~1.8/run — Diamond Pickaxe required!)",
+    depthLabel: "Lava Depths",
+    subtitle: "Scorching caverns of Quartz, Nether Gold, and Ancient Debris (needs Diamond Pickaxe).",
     accent: "#ff7466",
     bgColor: "#261218",
     stoneTile: 5,
@@ -770,7 +771,7 @@ export const MINES = [
     darknessLevel: 0.72,
     oreTiles: { quartz: 7, gold: 26, gold_vein: 9, debris: 14 },
     usefulFor: ["netherite"],
-    dropsLabel: "High-XP Quartz • Nether Gold • Rare Ancient Debris (~1.8/run)",
+    dropsLabel: "Quartz • Nether Gold • Ancient Debris",
     weights: [
       { ore: null,     weight: 50,  hits: 2, vein: false, yieldMin: 0, yieldMax: 0 },
       { ore: "quartz", weight: 24,  hits: 2, vein: false, yieldMin: 1, yieldMax: 2 },
@@ -793,10 +794,10 @@ export const BACKPACK_UPGRADES = [
 ];
 
 export const WORKSHOP_UPGRADES = [
-  { level: 0, name: "Apprentice Anvil",      maxForge: 2, cost: 0,   desc: "Forge up to 2 gear per shift." },
-  { level: 1, name: "Master Smithy",         maxForge: 4, cost: 140, desc: "Forge up to 4 gear per shift (Full song flow)." },
-  { level: 2, name: "Overclocked Hearth",    maxForge: 6, cost: 340, desc: "Forge up to 6 gear per shift (Double-Time 2×)." },
-  { level: 3, name: "Kovalskia Grand Forge", maxForge: 8, cost: 640, desc: "Double Quota! Forge up to 8 gear per shift!" },
+  { level: 0, name: "Apprentice Anvil",      maxForge: 2, cost: 0,   desc: "Forge up to 2 pieces per session." },
+  { level: 1, name: "Master Smithy",         maxForge: 4, cost: 140, desc: "Forge up to 4 pieces per session." },
+  { level: 2, name: "Overclocked Hearth",    maxForge: 6, cost: 340, desc: "Forge up to 6 pieces per session." },
+  { level: 3, name: "Kovalskia Grand Forge", maxForge: 8, cost: 640, desc: "Forge up to 8 pieces per session." },
 ];
 
 // ==================== CLIENT ORDERS (INCLUDING ENCHANTED & VIP REPUTATION ORDERS!) ====================

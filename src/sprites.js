@@ -20,6 +20,7 @@ export class SpriteBank {
     this.images = new Map();
     this._tintedCache = new Map();
     this._gearIconCache = new Map();
+    this._oreIconCache = new Map();
     this.baseDir = "assets/sprites_v3";
     this.pixelScale = 1;
     this.activeVersion = "v3";
@@ -43,6 +44,7 @@ export class SpriteBank {
     this.images.clear();
     this._tintedCache.clear();
     this._gearIconCache.clear();
+    this._oreIconCache.clear();
 
     const entries = Object.entries(this.manifest.sheets);
     let done = 0;
@@ -187,6 +189,69 @@ export class SpriteBank {
     const st = Math.max(0, Math.min(cols - 1, stage));
     const row = m * 5 + s;
     this.drawFrame(ctx, "gear_sheet", row * cols + st, dx, dy, opts);
+  }
+
+  /**
+   * Draws a crisp nearest-neighbor pixel mineral icon from `mine_ores` directly onto the 1280x720 UI canvas!
+   */
+  drawOreIconUI(uiCtx, iconIdx, dx, dy, size = 24) {
+    const img = this.images.get("mine_ores");
+    const info = this.manifest?.sheets?.mine_ores;
+    if (!img || !info) return;
+    const fw = info.frameWidth;
+    const fh = info.frameHeight;
+    const cols = info.cols || info.frames || 1;
+    const idx = Math.max(0, Math.min((info.frames || 1) - 1, Math.floor(iconIdx)));
+    const sx = (idx % cols) * fw;
+    const sy = Math.floor(idx / cols) * fh;
+    uiCtx.save();
+    uiCtx.imageSmoothingEnabled = false;
+    uiCtx.drawImage(img, sx, sy, fw, fh, Math.round(dx), Math.round(dy), Math.round(size), Math.round(size));
+    uiCtx.restore();
+  }
+
+  /**
+   * Draws a crisp nearest-neighbor pixel gear sprite from `gear_sheet` directly onto the 1280x720 UI canvas!
+   */
+  drawGearIconUI(uiCtx, materialIdx, shapeIdx, stage, dx, dy, dw = 48, dh = 24) {
+    const img = this.images.get("gear_sheet");
+    const info = this.manifest?.sheets?.gear_sheet;
+    if (!img || !info) return;
+    const fw = info.frameWidth;
+    const fh = info.frameHeight;
+    const cols = info.cols || 7;
+    const m = Math.max(0, Math.min(3, materialIdx));
+    const s = Math.max(0, Math.min(4, shapeIdx));
+    const st = Math.max(0, Math.min(cols - 1, stage));
+    const sx = st * fw;
+    const sy = (m * 5 + s) * fh;
+    uiCtx.save();
+    uiCtx.imageSmoothingEnabled = false;
+    uiCtx.drawImage(img, sx, sy, fw, fh, Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
+    uiCtx.restore();
+  }
+
+  /**
+   * Returns a cached 16x16 crisp pixel data URL for rendering mineral icons inside HTML panels!
+   */
+  getOreIconDataUrl(iconIdx) {
+    if (this._oreIconCache.has(iconIdx)) return this._oreIconCache.get(iconIdx);
+    const img = this.images.get("mine_ores");
+    const info = this.manifest?.sheets?.mine_ores;
+    if (!img || !info) return "";
+    const fw = info.frameWidth;
+    const fh = info.frameHeight;
+    const cols = info.cols || info.frames || 1;
+    const idx = Math.max(0, Math.min((info.frames || 1) - 1, Math.floor(iconIdx)));
+    const off = document.createElement("canvas");
+    off.width = fw;
+    off.height = fh;
+    const octx = off.getContext("2d");
+    octx.imageSmoothingEnabled = false;
+    octx.drawImage(img, (idx % cols) * fw, Math.floor(idx / cols) * fh, fw, fh, 0, 0, fw, fh);
+    const url = off.toDataURL("image/png");
+    this._oreIconCache.set(iconIdx, url);
+    return url;
   }
 
   /**

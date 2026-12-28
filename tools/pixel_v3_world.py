@@ -135,142 +135,213 @@ def draw_bricks_warm(c, x0, y0, w, h, bw=10, bh=5):
 
 def gen_v3_hub_bg(daytime=False):
     """
-    320x180 Native Pure 16-Bit V3 Retro Kaela Workshop Hub (Daytime & Nighttime exact 1:1 layout!):
-      - Bed (x=8..70) under Arched Window (x=18..60)
-      - Capstock Coat-Stand Spot (x=72..104, center 88) right next to Bed & Front Door!
-      - Arched Oak Workshop Front Door Frame (x=105..143, center 124) — animated Door draws cleanly on top!
-      - Library Bookshelf + 'EXPLODE SOON' Monitor + Pemaloe Stool (x=148..178, center 163)
-      - Wooden Sword Trophy Rack + Hourglass + Gold Ingots (x=186..244, center 202)
-      - Oak Water Quench Barrel (x=204..228) & Hub Anvil (x=232..262)
-      - Brick Scorching Forge Chimney & Hearth (x=266..320)
+    480x180 Wider Scrollable Pure 16-Bit V3 Kaela Workshop & Home (exact Point 6 & 8 blueprint!):
+      1. Bed & Arched Window (x=12..84) + Nightstand w/ Lantern (x=84..96)
+      2. Storage Chest & Ore Shelf (x=98..128)
+      3. Capstock Coat-Stand Spot (x=132..166)
+      4. Arched Oak Front Door to Mines & Pemaloe Courier (x=172..210)
+      5. Commission Corkboard, Bookshelf, Retro Monitor & Pemaloe Stool (x=216..264)
+      6. Ga-chan Corner & Weapon Trophy Rack (x=268..314)
+      7. Smithing Bay 1:1 Synced w/ Forge Stage: Furnace (318..360) -> Anvil (362..392) -> Water Barrel (394..416)
+      8. Basement Wooden & Stone Staircase descending underground (x=420..450)
+      9. Side Door to Front-Yard Farm w/ Herb Planters (x=454..478)
     """
-    c = PixelCanvas(320, 180, W_PLAST_MID if daytime else W_NPLAST_MID)
+    W = 480
+    c = PixelCanvas(W, 180, W_PLAST_MID if daytime else W_NPLAST_MID)
 
-    # 1. Warm bright cream-sandstone wall & wooden wainscoting
-    draw_plaster_wall(c, 0, 14, 320, 114, daytime=daytime)
-    c.rect(0, 102, 320, 26, W_WOOD_SH)
-    for px in range(0, 320, 14):
+    # 1. Warm bright cream-sandstone wall & wooden wainscoting across full 480px width!
+    draw_plaster_wall(c, 0, 14, W, 114, daytime=daytime)
+    c.rect(0, 102, W, 26, W_WOOD_SH)
+    for px in range(0, W, 14):
         c.rect(px + 1, 105, 12, 22, W_WOOD_MID)
         c.vline(px + 2, 105, 22, W_WOOD_HI)
-    c.rect(0, 100, 320, 4, W_WOOD_HI)
-    c.hline(0, 100, 320, "INK")
+    c.rect(0, 100, W, 4, W_WOOD_HI)
+    c.hline(0, 100, W, "INK")
 
     # Ceiling timber rafters & support beams
-    c.rect(0, 0, 320, 15, W_WOOD_DK)
-    c.rect(0, 11, 320, 4, W_WOOD_SH)
-    c.hline(0, 15, 320, "INK")
-    for bx in (2, 99, 182, 260, 313):
-        c.rect(bx, 12, 6, 116, W_WOOD_DK)
+    c.rect(0, 0, W, 15, W_WOOD_DK)
+    c.rect(0, 11, W, 4, W_WOOD_SH)
+    c.hline(0, 15, W, "INK")
+    for bx in (2, 92, 166, 212, 264, 314, 416, 450, 474):
+        c.rect(bx, 12, 5, 116, W_WOOD_DK)
         c.rect(bx + 1, 12, 3, 116, W_WOOD_SH)
         c.vline(bx + 2, 12, 116, W_WOOD_MID)
 
-    # 2. Arched Window above Bed (Sunlit Morning vs Starry Moonlit Night!)
-    draw_arched_window(c, 18, 21, 42, 54, daytime=daytime)
+    # Hanging warm ceiling lanterns for rich workshop atmosphere!
+    for lx in (148, 290, 380):
+        c.vline(lx, 14, 12, "STEEL_DARK")
+        c.rect(lx - 3, 26, 7, 2, "STEEL_SH")
+        c.rect(lx - 2, 28, 5, 7, "FIRE_Y" if not daytime else "GOLD_HI")
+        c.p(lx, 31, "WHT_HI")
+        c.rect(lx - 3, 35, 7, 2, "STEEL_SH")
+        if not daytime:
+            c.draw_glow(lx, 31, 32, "FIRE_O", max_alpha=30, dither=True)
 
-    # 3. Recessed Archway Frame for Workshop Front Door (x=104..144, y=60..129)
-    c.rect(104, 79, 41, 50, W_WOOD_DK)
-    c.circle(124, 79, 20.5, W_WOOD_DK)
-    c.rect(106, 79, 37, 50, W_WOOD_SH)
-    c.circle(124, 79, 18.5, W_WOOD_SH)
+    # 2. Arched Window above Bed overlooking the sunlit/starry Farm hills!
+    draw_arched_window(c, 22, 21, 44, 54, daytime=daytime)
+    # Cozy crimson wall banner beside bed window
+    c.rect(72, 30, 14, 24, "QUILT_SH"); c.rect(74, 32, 10, 19, "QUILT_MID")
+    c.hline(73, 30, 12, "GOLD_HI"); c.circle(79, 41, 2.5, "GOLD_MID"); c.p(79, 41, "GOLD_HI")
 
-    # 4. Cozy Library Shelf + Retro "EXPLODE SOON" Monitor (Ref #1!) (x=148..178, y=29..99)
-    c.rect(148, 29, 30, 70, W_WOOD_DK)
-    c.rect(150, 31, 26, 66, W_WOOD_SH)
+    # 3. Supply Shelf & Ore Jars above Storage Chest (x=100..128)
+    c.rect(99, 46, 28, 4, W_WOOD_MID); c.hline(99, 46, 28, W_WOOD_HI)
+    c.rect(102, 38, 6, 8, "WAT_MID"); c.hline(103, 39, 4, "WAT_HI")
+    c.rect(110, 40, 7, 6, "GOLD_MID"); c.hline(111, 40, 5, "GOLD_HI")
+    c.rect(119, 37, 6, 9, "RED_MID"); c.p(121, 39, "WHT_HI")
+    # Small framed anvil art on wall
+    c.rect(101, 60, 24, 18, W_WOOD_DK); c.rect(103, 62, 20, 14, "WAT_DARK")
+    c.rect(106, 68, 14, 4, "STEEL_HI"); c.rect(110, 72, 6, 3, "STEEL_MID")
+
+    # 4. Recessed Archway Frame for Front Door (x=171..211, center 191)
+    c.rect(171, 79, 41, 50, W_WOOD_DK)
+    c.circle(191, 79, 20.5, W_WOOD_DK)
+    c.rect(173, 79, 37, 50, W_WOOD_SH)
+    c.circle(191, 79, 18.5, W_WOOD_SH)
+
+    # 5. Commission Corkboard + Bookshelf + Retro Monitor (x=218..262)
+    c.rect(218, 22, 42, 32, W_WOOD_DK)
+    c.rect(220, 24, 38, 28, (166, 114, 72, 255))
+    # Pinned colorful order slips on the commission board!
+    for ox, oy, col in [(223, 27, "WHT_HI"), (234, 26, "GOLD_HI"), (246, 28, "WHT_HI"), (225, 39, "GOLD_HI"), (239, 38, "WHT_HI")]:
+        c.rect(ox, oy, 9, 10, col); c.p(ox + 4, oy, "RED_HI")
+        c.hline(ox + 2, oy + 4, 5, "STEEL_SH"); c.hline(ox + 2, oy + 7, 4, "STEEL_MID")
+    # Library shelf + Retro Monitor below corkboard
+    c.rect(220, 58, 38, 42, W_WOOD_DK); c.rect(222, 60, 34, 38, W_WOOD_SH)
     book_cols = ["RED_MID", "GOLD_MID", "WAT_SH", "QUILT_MID", "BRICK_HI", "STEEL_MID"]
-    for sy in (45, 61, 77):
-        c.rect(150, sy, 26, 3, W_WOOD_MID)
-        for bi, bx_o in enumerate(range(151, 174, 4)):
-            bh = 8 + ((bi * 3 + sy) % 4)
-            c.rect(bx_o, sy - bh, 3, bh, book_cols[(bi + sy) % len(book_cols)])
-    # Tiny cute retro monitor on bottom shelf ("EXPLODE SOON" + Commission screen!)
-    c.rect(151, 80, 24, 16, W_WOOD_MID)
-    c.rect(153, 82, 20, 12, "BLK_SH")
-    c.hline(155, 86, 12, "GOLD_HI" if daytime else "STAR")
-    c.hline(155, 89, 9, "WAT_HI" if daytime else "GOLD_HI")
-    c.p(170, 91, "RED_HI")
+    c.rect(222, 74, 34, 3, W_WOOD_MID)
+    for bi, bx_o in enumerate(range(224, 254, 4)):
+        bh = 8 + (bi % 4)
+        c.rect(bx_o, 74 - bh, 3, bh, book_cols[bi % len(book_cols)])
+    c.rect(226, 79, 26, 17, W_WOOD_MID); c.rect(228, 81, 22, 13, "BLK_SH")
+    c.hline(230, 85, 13, "GOLD_HI" if daytime else "STAR")
+    c.hline(230, 88, 10, "WAT_HI" if daytime else "GOLD_HI")
+    c.p(247, 91, "RED_HI")
 
-    # 5. Warm Wood Plank Floor (y=128..180)
-    draw_warm_floor(c, 0, 128, 320, 52, ph=9)
-    c.hline(0, 128, 320, "INK")
-
-    # Cozy crimson woven rug under bed & capstock
-    c.rect(9, 148, 86, 17, "QUILT_SH")
-    c.rect(12, 150, 80, 13, "QUILT_MID")
-    c.hline(12, 152, 80, "GOLD_MID")
-    c.hline(12, 160, 80, "GOLD_MID")
-
-    # 6. Cozy Bed on Left (x=9..71, y=96..147)
-    c.rect(9, 96, 7, 50, W_WOOD_MID); c.rect(10, 97, 3, 48, W_WOOD_HI)
-    c.rect(65, 116, 6, 30, W_WOOD_MID); c.rect(66, 117, 2, 28, W_WOOD_HI)
-    c.rect(15, 124, 51, 14, W_WOOD_SH)
-    c.rect(16, 114, 49, 12, "BED_PIL_SH")
-    c.rect(17, 113, 47, 6, "BED_PIL_HI")
-    c.ellipse(25, 114, 8, 4.5, "BED_PIL_HI")
-    c.ellipse(25, 116, 7, 2.5, "BED_PIL_SH")
-    c.rect(31, 114, 35, 20, "QUILT_MID")
-    c.rect(31, 114, 35, 4, "QUILT_HI")
-    c.rect(31, 130, 35, 4, "QUILT_SH")
-    c.rect(29, 114, 4, 19, "WHT_HI")
-    c.hline(9, 146, 62, "INK")
-
-    # 7. Wooden Stool for Pemaloe Penguin (x=152..172, y=125..142)
-    c.rect(152, 125, 20, 4, W_WOOD_HI)
-    c.rect(154, 129, 3, 13, W_WOOD_SH)
-    c.rect(167, 129, 3, 13, W_WOOD_SH)
-    c.hline(154, 136, 16, W_WOOD_MID)
-
-    # 8. Wooden Sword Trophy Rack + Gold Ingots + Hourglass Shelf (x=191..253, y=26..90)
-    c.rect(191, 36, 62, 4, W_WOOD_MID); c.hline(191, 36, 62, W_WOOD_HI)
-    for ix in (196, 210):
+    # 6. Trophy Rack + Hourglass + Gold Ingots Shelf (Ga-chan Corner, x=268..312)
+    c.rect(268, 36, 44, 4, W_WOOD_MID); c.hline(268, 36, 44, W_WOOD_HI)
+    for ix in (272, 285):
         c.poly([(ix, 36), (ix + 10, 36), (ix + 8, 31), (ix + 2, 31)], "GOLD_MID")
         c.hline(ix + 2, 31, 6, "GOLD_HI")
-    c.rect(234, 26, 9, 2, W_WOOD_MID); c.rect(234, 34, 9, 2, W_WOOD_MID)
-    c.poly([(236, 28), (241, 28), (238.5, 31)], "GOLD_HI")
-    c.poly([(236, 34), (241, 34), (238.5, 31)], "GOLD_MID")
+    c.rect(300, 26, 9, 2, W_WOOD_MID); c.rect(300, 34, 9, 2, W_WOOD_MID)
+    c.poly([(302, 28), (307, 28), (304.5, 31)], "GOLD_HI")
+    c.poly([(302, 34), (307, 34), (304.5, 31)], "GOLD_MID")
 
-    c.rect(191, 51, 62, 38, W_WOOD_DK)
-    c.rect(193, 53, 58, 34, W_WOOD_SH)
+    c.rect(268, 50, 44, 40, W_WOOD_DK); c.rect(270, 52, 40, 36, W_WOOD_SH)
     for ry in (58, 66, 74, 82):
-        c.rect(200, ry, 4, 2, W_WOOD_HI)
-        c.rect(240, ry, 4, 2, W_WOOD_HI)
+        c.rect(275, ry, 4, 2, W_WOOD_HI); c.rect(301, ry, 4, 2, W_WOOD_HI)
 
-    # 9. Oak Water Quench Barrel (x=204..228) & Hub Horned Anvil (x=232..264)
-    c.rect(204, 113, 24, 29, W_WOOD_MID)
-    c.rect(204, 113, 6, 29, W_WOOD_HI)
-    c.rect(222, 113, 6, 29, W_WOOD_SH)
-    for hy in (120, 134):
-        c.rect(203, hy, 26, 3, "STEEL_SH"); c.hline(203, hy, 26, "STEEL_HI")
-    c.ellipse(216, 113, 11, 3, "WAT_MID"); c.ellipse(216, 112, 8, 2, "WAT_HI")
-    c.hline(204, 142, 24, "INK")
+    # 7. Warm Wood Plank Floor across full 480px width!
+    draw_warm_floor(c, 0, 128, W, 52, ph=9)
+    c.hline(0, 128, W, "INK")
 
-    # Hub Anvil
-    c.rect(240, 125, 18, 18, W_WOOD_MID); c.rect(240, 125, 5, 18, W_WOOD_HI)
-    c.rect(239, 131, 20, 2, "STEEL_SH"); c.rect(239, 138, 20, 2, "STEEL_SH")
-    c.poly([(228, 118), (242, 116), (262, 116), (260, 122), (240, 122)], "STEEL_MID")
-    c.hline(234, 116, 27, "STEEL_HI"); c.hline(242, 116, 18, "STEEL_SPARK")
-    c.rect(243, 122, 12, 5, "STEEL_SH")
-    c.hline(238, 143, 22, "INK")
+    # Rugs: crimson rug under bed + small woven doormat at Front Door + hearth mat
+    c.rect(10, 148, 86, 17, "QUILT_SH"); c.rect(13, 150, 80, 13, "QUILT_MID")
+    c.hline(13, 152, 80, "GOLD_MID"); c.hline(13, 160, 80, "GOLD_MID")
+    c.rect(175, 133, 32, 9, W_WOOD_SH); c.rect(177, 135, 28, 5, "GOLD_MID")
 
-    # 10. Brick Scorching Forge Chimney & Hearth (Far Right: x=266..320)
-    draw_bricks_warm(c, 270, 14, 50, 50, bw=12, bh=6)
-    c.rect(262, 62, 58, 6, "STEEL_SH"); c.hline(262, 62, 58, "STEEL_HI")
-    draw_bricks_warm(c, 266, 68, 54, 78, bw=12, bh=6)
-    c.rect(274, 78, 38, 34, "INK"); c.ellipse(293, 80, 19, 9, "INK")
-    c.rect(276, 104, 34, 8, "FIRE_D")
-    for cx_p in range(278, 308, 5):
-        c.ellipse(cx_p, 107 + (cx_p % 2), 3, 2, "FIRE_R"); c.p(cx_p, 106, "FIRE_O")
+    # 8. Cozy Bed on Far Left (x=12..83, exact alignment w/ pillow x=20..36 & quilt x=34..78!)
+    c.rect(12, 96, 7, 51, W_WOOD_MID); c.rect(13, 97, 3, 49, W_WOOD_HI)      # Headboard x=12..18
+    c.rect(77, 114, 6, 33, W_WOOD_MID); c.rect(78, 115, 2, 31, W_WOOD_HI)     # Footboard x=77..82
+    c.rect(18, 125, 60, 14, W_WOOD_SH)                                         # Bed rail
+    c.rect(19, 116, 58, 12, "BED_PIL_SH"); c.rect(20, 115, 56, 6, "BED_PIL_HI")
+    # Plush Pillow (x=20..36, y=111..120 — dead-center under sleeping Kaela's head!)
+    c.ellipse(28, 115, 8.5, 4.5, "BED_PIL_HI"); c.ellipse(28, 117, 7.5, 2.5, "BED_PIL_SH")
+    # Cozy Crimson Quilt (x=34..77, exact match to bed_quilt overlay!)
+    c.rect(36, 115, 41, 20, "QUILT_MID"); c.rect(36, 115, 41, 4, "QUILT_HI")
+    c.rect(36, 131, 41, 4, "QUILT_SH"); c.rect(34, 115, 4, 20, "WHT_HI")
+    c.hline(12, 147, 71, "INK")
 
-    # 11. Atmospheric Lighting!
+    # Nightstand beside bed w/ tiny brass lamp & goggles cushion
+    c.rect(84, 124, 12, 18, W_WOOD_MID); c.hline(84, 124, 12, W_WOOD_HI); c.hline(84, 142, 12, "INK")
+    c.rect(86, 129, 8, 4, W_WOOD_SH); c.p(90, 131, "GOLD_HI")
+    c.rect(87, 117, 6, 7, "GOLD_MID"); c.rect(88, 118, 4, 4, "FIRE_Y")
+
+    # 9. Iron-Banded Oak Storage Chest (Station #2: x=100..126, y=118..142)
+    c.rect(100, 118, 26, 24, W_WOOD_MID); c.rect(100, 118, 26, 6, W_WOOD_HI)
+    c.rect(100, 124, 26, 2, "STEEL_DARK"); c.hline(100, 125, 26, "STEEL_SH")
+    c.vline(103, 118, 24, "STEEL_SH"); c.vline(122, 118, 24, "STEEL_SH")
+    c.rect(111, 122, 4, 6, "GOLD_HI"); c.p(112, 125, "INK")
+    c.hline(100, 142, 26, "INK")
+
+    # 10. Pemaloe Oak Stool (Station #5: x=230..250, y=125..142)
+    c.rect(230, 125, 20, 4, W_WOOD_HI)
+    c.rect(232, 129, 3, 13, W_WOOD_SH); c.rect(245, 129, 3, 13, W_WOOD_SH)
+    c.hline(232, 136, 16, W_WOOD_MID)
+
+    # 11. SMITHING BAY (Station #7 — 1:1 SYNCED WITH FORGE STAGE: FURNACE LEFT -> ANVIL CENTER -> WATER BARREL RIGHT!)
+    # 11a. Brick Scorching Furnace & Chimney (x=318..360)
+    draw_bricks_warm(c, 322, 14, 36, 48, bw=10, bh=6)
+    c.rect(318, 62, 44, 6, "STEEL_SH"); c.hline(318, 62, 44, "STEEL_HI")
+    draw_bricks_warm(c, 320, 68, 40, 76, bw=10, bh=6)
+    c.rect(325, 79, 30, 32, "INK"); c.ellipse(340, 81, 15, 7, "INK")
+    c.rect(327, 103, 26, 8, "FIRE_D")
+    for cx_p in range(329, 351, 5):
+        c.ellipse(cx_p, 106 + (cx_p % 2), 3, 2, "FIRE_R"); c.p(cx_p, 105, "FIRE_O")
+
+    # Wall Tool Rack & Blueprint right behind Anvil (matches Forge Stage!)
+    c.rect(365, 58, 30, 4, W_WOOD_MID); c.hline(365, 58, 30, W_WOOD_HI)
+    c.rect(369, 62, 3, 12, W_WOOD_SH); c.rect(367, 62, 7, 4, "STEEL_MID")
+    c.rect(382, 62, 12, 10, "WAT_DARK"); c.line(384, 69, 392, 65, "WAT_HI")
+
+    # 11b. Hub Horned Anvil (x=362..392)
+    c.rect(369, 125, 18, 18, W_WOOD_MID); c.rect(369, 125, 5, 18, W_WOOD_HI)
+    c.rect(368, 131, 20, 2, "STEEL_SH"); c.rect(368, 138, 20, 2, "STEEL_SH")
+    c.poly([(358, 118), (371, 116), (391, 116), (389, 122), (370, 122)], "STEEL_MID")
+    c.hline(363, 116, 27, "STEEL_HI"); c.hline(371, 116, 18, "STEEL_SPARK")
+    c.rect(372, 122, 12, 5, "STEEL_SH")
+    c.hline(367, 143, 22, "INK")
+
+    # 11c. Oak Water Quench Barrel on RIGHT of Anvil (x=393..415)
+    c.rect(393, 114, 22, 28, W_WOOD_MID); c.rect(393, 114, 5, 28, W_WOOD_HI); c.rect(410, 114, 5, 28, W_WOOD_SH)
+    for hy in (121, 134):
+        c.rect(392, hy, 24, 3, "STEEL_SH"); c.hline(392, hy, 24, "STEEL_HI")
+    c.ellipse(404, 114, 10, 3, "WAT_MID"); c.ellipse(404, 113, 7, 2, "WAT_HI")
+    c.hline(393, 142, 22, "INK")
+
+    # 12. BASEMENT STAIRCASE (Station #8: x=421..450 — real descending stairs + stone arch + handrail!)
+    c.rect(422, 64, 26, 66, (30, 24, 44, 255)); c.circle(435, 64, 13, (30, 24, 44, 255))
+    c.rect(424, 66, 22, 64, (20, 16, 32, 255))
+    # Subtle arcane violet glow rising from the enchanting cellar below!
+    c.draw_glow(435, 118, 24, (158, 92, 248, 255), max_alpha=46, dither=True)
+    # Descending stone/oak stair treads inside stairwell!
+    for si in range(6):
+        sy = 96 + si * 6
+        c.rect(424 + si * 2, sy, 22 - si * 2, 4, W_WOOD_MID if si % 2 == 0 else W_WOOD_SH)
+        c.hline(424 + si * 2, sy, 22 - si * 2, W_WOOD_HI)
+    # Staircase wooden balustrade railing on workshop floor
+    c.rect(420, 118, 3, 24, W_WOOD_MID); c.rect(447, 118, 3, 24, W_WOOD_MID)
+    c.line(421, 119, 448, 128, W_WOOD_HI, thickness=2)
+    # Hanging arcane sign above stairs
+    c.rect(426, 40, 18, 10, W_WOOD_SH); c.rect(428, 42, 14, 6, (44, 32, 68, 255))
+    c.p(435, 45, (148, 232, 255, 255)); c.p(432, 45, (186, 126, 255, 255)); c.p(438, 45, (186, 126, 255, 255))
+
+    # 13. SIDE DOOR TO FRONT-YARD FARM (Station #9: x=454..476)
+    c.rect(455, 74, 21, 56, W_WOOD_DK)
+    c.rect(457, 76, 17, 52, W_WOOD_MID if daytime else W_WOOD_SH)
+    for px in (461, 466, 471):
+        c.vline(px, 76, 52, W_WOOD_DK)
+    # Garden door glass pane showing bright Farm sky / starry night!
+    c.rect(460, 82, 11, 14, DAY_MID if daytime else "SKY_TOP")
     if daytime:
-        # Soft translucent warm golden morning sunbeams slanting from the left window!
+        c.circle(467, 86, 2.2, DAY_SUN); c.rect(460, 92, 11, 4, (104, 168, 86, 255))
+    else:
+        c.p(463, 86, "STAR"); c.p(468, 89, "STAR")
+    c.circle(460, 106, 1.8, "GOLD_HI")
+    # Hanging leafy herb pot above Farm Door!
+    c.rect(458, 60, 15, 5, (162, 88, 56, 255))
+    for lx in (460, 464, 468, 471):
+        c.circle(lx, 58, 2.5, (86, 158, 70, 255))
+
+    # 14. Atmospheric Lighting!
+    if daytime:
         from PIL import Image, ImageDraw
-        overlay = Image.new("RGBA", (320, 180), (0, 0, 0, 0))
+        overlay = Image.new("RGBA", (W, 180), (0, 0, 0, 0))
         od = ImageDraw.Draw(overlay)
-        od.polygon([(22, 75), (60, 75), (128, 162), (72, 162)], fill=(255, 246, 194, 34))
-        od.polygon([(30, 75), (52, 75), (110, 154), (82, 154)], fill=(255, 250, 218, 26))
+        od.polygon([(26, 75), (64, 75), (132, 162), (76, 162)], fill=(255, 246, 194, 34))
+        od.polygon([(34, 75), (56, 75), (114, 154), (86, 154)], fill=(255, 250, 218, 26))
         c.img.alpha_composite(overlay)
     else:
-        c.draw_glow(290, 96, 68, "FIRE_O", max_alpha=44, dither=True)
+        c.draw_glow(340, 96, 66, "FIRE_O", max_alpha=44, dither=True)
     return c
 
 
@@ -387,7 +458,13 @@ def gen_capstock_sheet():
 
 
 def gen_v3_forge_stage_bg(daytime=False):
-    """320x180 Pure 16-Bit Bright & Clean Zoomed Forge Stage (Daytime sunlit window OR Nighttime starry moon)!"""
+    """
+    320x180 Pure 16-Bit Zoomed Forge Stage — 1:1 Blueprint Synced with Workshop Smithing Bay!
+      - NO phantom window behind Kaela (matches Workshop's Smithing Bay plaster wall, hammer rack & shelves!)
+      - LEFT: Brick Scorching Furnace Hearth
+      - CENTER: Smithing wall w/ Hammer & Tongs Rack, Blueprints, Ore Ingot Shelf & Lantern/Daylight beams
+      - RIGHT: Heavy Oak Water Quench Barrel
+    """
     c = PixelCanvas(320, 180, W_PLAST_MID if daytime else W_NPLAST_MID)
     draw_plaster_wall(c, 0, 14, 320, 124, daytime=daytime)
     c.rect(0, 0, 320, 15, W_WOOD_DK); c.rect(0, 11, 320, 4, W_WOOD_SH); c.hline(0, 15, 320, "INK")
@@ -398,15 +475,35 @@ def gen_v3_forge_stage_bg(daytime=False):
     c.rect(98, 66, 132, 4, W_WOOD_SH); c.hline(98, 66, 132, W_WOOD_MID)
     c.rect(98, 108, 132, 4, W_WOOD_SH); c.hline(98, 108, 132, W_WOOD_MID)
 
-    draw_arched_window(c, 134, 20, 58, 44, daytime=daytime)
+    # Center Smithy Wall Tool Rack & Hanging Blacksmith Tools (replaces phantom window!)
+    c.rect(112, 24, 102, 5, W_WOOD_MID); c.hline(112, 24, 102, W_WOOD_HI); c.hline(112, 29, 102, "INK")
+    # Hanging spare hammers, tongs & wrench on pegboard
+    for hx in (122, 142):
+        c.rect(hx, 31, 3, 18, W_WOOD_SH); c.rect(hx - 3, 29, 9, 5, "STEEL_MID"); c.hline(hx - 3, 29, 9, "STEEL_HI")
+    c.line(164, 31, 160, 50, "STEEL_SH", thickness=2); c.line(166, 31, 170, 50, "STEEL_SH", thickness=2)
+    c.circle(165, 36, 2, "STEEL_HI")
+    # Framed forging blueprint & ore jars on center shelf
+    c.rect(182, 32, 26, 20, W_WOOD_DK); c.rect(184, 34, 22, 16, "WAT_DARK")
+    c.line(187, 45, 202, 38, "WAT_HI"); c.line(195, 38, 199, 44, "WAT_HI")
+    # Warm wall-mounted smithy lantern (lit at night, brass idle by day!)
+    c.rect(110, 42, 8, 2, "STEEL_SH")
+    c.rect(111, 44, 6, 8, "FIRE_Y" if not daytime else "GOLD_MID")
+    c.p(114, 47, "WHT_HI")
+    c.rect(110, 52, 8, 2, "STEEL_SH")
 
-    # Upper-right wooden shelf with gold ingots, hourglass & blueprint
+    # Upper-right wooden shelf with gold ingots, hourglass & hanging leather apron / horseshoe
     c.rect(240, 46, 68, 4, W_WOOD_MID); c.hline(240, 46, 68, W_WOOD_HI); c.hline(240, 50, 68, "INK")
     for ix in (244, 256):
         c.poly([(ix, 46), (ix + 10, 46), (ix + 8, 41), (ix + 2, 41)], "GOLD_MID")
         c.hline(ix + 2, 41, 6, "GOLD_HI")
-    c.rect(246, 52, 28, 20, "WAT_DARK"); c.rect(248, 54, 24, 16, "WAT_SH")
-    c.line(252, 66, 268, 58, "WAT_HI"); c.line(258, 59, 262, 65, "WAT_HI")
+    # Hanging iron horseshoe & coiled blacksmith strap below right shelf (no duplicate blueprint!)
+    c.ellipse(256, 62, 6.5, 7.5, "STEEL_DARK")
+    c.ellipse(256, 62, 5.2, 6.2, "STEEL_MID")
+    c.ellipse(256, 62, 3.0, 4.0, W_PLAST_MID if daytime else W_NPLAST_MID)
+    c.rect(250, 66, 13, 5, W_PLAST_MID if daytime else W_NPLAST_MID)
+    c.p(252, 59, "STEEL_HI"); c.p(260, 59, "STEEL_HI"); c.p(256, 56, "STEEL_SPARK")
+    # Small oil/tempering bottle on right shelf + hourglass
+    c.rect(270, 38, 6, 8, (112, 68, 48, 255)); c.rect(271, 35, 4, 3, W_WOOD_HI); c.p(272, 40, "GOLD_HI")
     c.rect(284, 36, 9, 2, W_WOOD_MID); c.rect(284, 44, 9, 2, W_WOOD_MID)
     c.poly([(286, 38), (291, 38), (288.5, 41)], "GOLD_HI")
     c.poly([(286, 44), (291, 44), (288.5, 41)], "GOLD_MID")
@@ -442,6 +539,14 @@ def gen_v3_forge_stage_bg(daytime=False):
     c.hline(256, 110, 24, "WAT_HI"); c.hline(262, 112, 14, "WAT_HI")
     c.hline(238, 166, 68, "INK")
 
+    if daytime:
+        from PIL import Image, ImageDraw
+        ov = Image.new("RGBA", (320, 180), (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
+        od.polygon([(110, 15), (195, 15), (240, 140), (140, 140)], fill=(255, 246, 200, 24))
+        c.img.alpha_composite(ov)
+    else:
+        c.draw_glow(114, 48, 42, "FIRE_O", max_alpha=32, dither=True)
     c.draw_glow(58, 104, 88, "FIRE_O", max_alpha=40, dither=True)
     return c
 
@@ -635,40 +740,82 @@ def gen_v3_gear_sheet():
                     b_hi, b_mid, b_sh, b_acc = dull(m_hi, 0.62), dull(m_mid, 0.56), (34, 28, 42, 255), dull(m_sh, 0.65)
 
                 if stage == 0:
-                    # Raw material ingot bar
-                    c.rect(12, 9, 24, 6, b_mid)
-                    c.hline(13, 9, 22, b_hi)
-                    c.hline(12, 14, 24, b_sh)
-                    c.p(16, 11, m_hi); c.p(23, 12, m_hi); c.p(30, 11, m_acc)
+                    # STAGE 0: Raw Ore Chunk / Unshaped Metal Billet (gripped at left edge x=8..13 by tongs!)
+                    c.poly([(8, 9), (14, 7), (26, 7), (32, 10), (31, 16), (24, 17), (12, 17), (8, 14)], b_mid)
+                    c.hline(14, 8, 12, b_hi); c.hline(12, 16, 14, b_sh)
+                    c.rect(13, 10, 4, 3, m_hi); c.rect(21, 9, 5, 3, m_acc); c.rect(18, 13, 4, 2, m_hi)
+                    c.p(27, 12, m_acc); c.p(11, 12, m_hi)
                     if mat_idx == 3:
-                        c.p(20, 11, m_acc); c.p(27, 12, m_acc)
+                        c.p(15, 11, m_acc); c.p(24, 14, m_acc)
                 elif stage == 1:
-                    # SHAPE-SPECIFIC Glowing Hot Rough Blank!
+                    # STAGE 1: Glowing Heated Ore Billet starting to shift into rough metal shape (ZERO HANDLE ROD!)
                     if shape_idx == 0:
-                        # Sword glowing tapered billet
-                        c.poly([(8, 10), (38, 8), (43, 12), (38, 16), (8, 14)], b_mid)
-                        c.hline(10, 10, 28, b_hi); c.hline(14, 12, 23, b_acc); c.hline(10, 14, 26, b_sh)
+                        c.poly([(8, 9), (34, 8), (41, 12), (34, 16), (8, 15)], b_mid)
+                        c.hline(10, 9, 24, b_hi); c.hline(13, 12, 22, b_acc); c.hline(10, 15, 24, b_sh)
                     elif shape_idx == 1:
-                        # Pickaxe glowing T-bar curved rough billet!
-                        c.rect(8, 10, 26, 4, b_sh); c.hline(8, 11, 26, b_mid)
-                        c.poly([(30, 4), (37, 6), (40, 12), (37, 18), (30, 20), (34, 12)], b_mid)
-                        c.line(32, 5, 39, 12, b_hi); c.line(39, 12, 32, 19, b_hi)
-                        c.rect(33, 10, 5, 4, b_acc)
+                        # Thick glowing heated billet flaring up/down into rough pick prongs — NO thin handle!
+                        c.poly([(8, 9), (18, 8), (27, 4), (34, 6), (37, 12), (34, 18), (27, 20), (18, 16), (8, 15)], b_mid)
+                        c.line(18, 9, 27, 5, b_hi); c.line(27, 5, 35, 11, b_hi)
+                        c.rect(14, 10, 14, 4, b_acc); c.hline(10, 14, 10, b_sh)
                     elif shape_idx == 2:
-                        # Axe glowing wedge head billet!
-                        c.rect(8, 11, 24, 3, b_sh); c.hline(8, 11, 24, b_mid)
-                        c.poly([(28, 5), (38, 4), (41, 10), (39, 16), (31, 16), (29, 10)], b_mid)
-                        c.hline(29, 5, 10, b_hi); c.rect(31, 7, 7, 5, b_acc)
+                        # Thick glowing wedge billet flaring into rough axe head — NO thin handle!
+                        c.poly([(8, 9), (19, 8), (28, 4), (36, 5), (39, 12), (35, 18), (22, 17), (8, 15)], b_mid)
+                        c.hline(20, 6, 14, b_hi); c.rect(16, 9, 15, 5, b_acc); c.hline(10, 15, 14, b_sh)
                     elif shape_idx == 3:
-                        # Shovel glowing rounded spade paddle billet!
-                        c.rect(8, 11, 20, 3, b_sh); c.hline(8, 11, 20, b_mid)
-                        c.poly([(28, 7), (38, 7), (43, 10), (43, 14), (38, 17), (28, 17)], b_mid)
-                        c.hline(29, 8, 10, b_hi); c.rect(31, 10, 8, 4, b_acc)
+                        # Thick glowing teardrop paddle billet — NO thin handle!
+                        c.poly([(8, 9), (18, 8), (26, 6), (36, 7), (40, 12), (36, 17), (26, 18), (18, 16), (8, 15)], b_mid)
+                        c.hline(20, 8, 14, b_hi); c.rect(16, 10, 16, 4, b_acc); c.hline(10, 15, 16, b_sh)
                     else:
-                        # Hoe glowing L-hook rough billet!
-                        c.rect(8, 11, 28, 3, b_sh); c.hline(8, 11, 28, b_mid)
-                        c.poly([(26, 6), (39, 4), (40, 14), (35, 14), (35, 9), (28, 9)], b_mid)
-                        c.hline(28, 6, 10, b_hi); c.hline(30, 7, 7, b_acc)
+                        # Thick glowing bent L-billet for hoe head — NO thin handle!
+                        c.poly([(8, 9), (20, 8), (28, 4), (37, 5), (38, 13), (28, 14), (20, 16), (8, 15)], b_mid)
+                        c.hline(22, 6, 13, b_hi); c.rect(14, 10, 16, 4, b_acc); c.hline(10, 15, 12, b_sh)
+                elif stage in (2, 3):
+                    # STAGES 2 & 3: PURE FORGED HOT / WHITE-HOT METAL HEAD ONLY (ZERO HANDLE ROD!)
+                    # Tongs clamp directly onto the forged metal tang/collar at x=8..15; wooden handle attaches ONLY on Stage 4!
+                    if shape_idx == 0:
+                        # Forged glowing Sword Blade + Bare Metal Tang (no wooden grip or pommel!)
+                        c.rect(7, 10, 7, 4, b_sh); c.hline(7, 10, 7, b_mid)
+                        c.rect(13, 7, 3, 11, b_sh); c.vline(14, 8, 9, b_hi)
+                        c.poly([(16, 8), (38, 8), (45, 12), (38, 16), (16, 16)], b_mid)
+                        c.hline(16, 9, 24, b_hi); c.hline(16, 15, 23, b_sh); c.hline(17, 12, 22, b_acc)
+                    elif shape_idx == 1:
+                        # Forged glowing Pickaxe Metal Head ONLY (central forged eye-boss at x=8..22 + sweeping curved prongs!)
+                        c.rect(8, 9, 13, 6, b_sh); c.hline(9, 9, 11, b_mid)
+                        c.poly([
+                            (18, 2), (28, 3), (36, 7), (41, 12), (36, 17), (28, 21), (18, 22),
+                            (25, 17), (31, 14), (31, 10), (25, 7),
+                        ], b_mid)
+                        c.line(20, 3, 35, 8, b_hi); c.line(36, 8, 40, 12, b_hi)
+                        c.line(40, 12, 35, 16, b_hi); c.line(35, 16, 20, 21, b_hi)
+                        c.rect(17, 9, 15, 6, b_mid); c.hline(18, 9, 13, b_hi)
+                        c.rect(20, 10, 5, 4, "INK")  # Hollow forged socket eye waiting for wood handle!
+                        c.p(18, 2, b_acc); c.p(18, 22, b_acc); c.p(40, 12, b_acc)
+                    elif shape_idx == 2:
+                        # Forged glowing Axe Metal Head ONLY (heavy rear poll + eye socket at x=8..18 + broad curved blade!)
+                        c.rect(8, 8, 12, 8, b_sh); c.hline(9, 8, 10, b_mid)
+                        c.poly([
+                            (17, 4), (27, 2), (38, 4), (42, 10), (40, 17), (31, 20), (20, 18), (16, 14),
+                        ], b_mid)
+                        c.line(18, 4, 27, 2, b_acc); c.line(27, 2, 38, 4, b_acc); c.line(38, 4, 41, 9, b_hi)
+                        c.line(41, 9, 39, 16, b_hi); c.line(39, 16, 31, 19, b_sh)
+                        c.rect(22, 6, 13, 8, b_hi); c.hline(25, 9, 10, b_acc)
+                        c.rect(12, 10, 5, 4, "INK")  # Hollow axe eye socket!
+                    elif shape_idx == 3:
+                        # Forged glowing Shovel Metal Scoop Blade + Hollow Metal Collar Socket (no wooden shaft!)
+                        c.poly([(8, 9), (18, 8), (18, 16), (8, 15)], b_sh)
+                        c.hline(9, 9, 9, b_mid); c.rect(11, 11, 5, 2, "INK")  # Hollow metal collar!
+                        c.poly([(18, 5), (33, 5), (41, 8), (43, 12), (41, 16), (33, 19), (18, 19)], b_mid)
+                        c.hline(19, 6, 15, b_hi); c.hline(19, 18, 15, b_sh)
+                        c.rect(22, 8, 14, 8, b_hi); c.hline(24, 12, 14, b_acc)
+                    else:
+                        # Forged glowing Hoe Metal Head ONLY (rear eye collar + sweeping angled farming blade!)
+                        c.rect(8, 9, 12, 6, b_sh); c.hline(9, 9, 10, b_mid)
+                        c.rect(12, 10, 4, 4, "INK")  # Hollow hoe eye socket!
+                        c.poly([
+                            (18, 4), (31, 3), (40, 5), (41, 12), (35, 16), (31, 10), (22, 10), (18, 14),
+                        ], b_mid)
+                        c.line(19, 4, 31, 3, b_acc); c.hline(20, 5, 18, b_hi); c.line(39, 6, 40, 12, b_hi)
+                        c.hline(24, 9, 10, b_sh)
                 elif stage == 6:
                     # STAGE 6: BROKEN / SNAPPED SCRAP! Unmistakably broken into two jagged halves!
                     # Snapped left wooden/hilt stub
@@ -878,10 +1025,11 @@ def gen_v3_mine_ores():
 
 def gen_v3_backyard_farm_bg(daytime=True):
     """
-    320x180 Pure 16-Bit V3 Backyard Farm behind Kaela's Workshop (Daytime Sunlit & Nighttime Moonlit!):
-      - Left (x=0..56): Rear brick/timber wall of Kaela's Workshop + Arched Back Door (x=14..46)
-      - Center (x=64..252): Picket fence, lush hills, oak tree, cozy stone well & 6-plot garden bed (y=128..154)
-      - Right (x=258..318): Outdoor Farm Kitchen Stove & Prep Table for cooking Food Buffs!
+    320x180 Pure 16-Bit V3 Front-Side Farm synced to Kaela's House Blueprint (Points 9 & 23!):
+      - RIGHT (x=214..320): Kaela's House side wall + Farm Door (x=278..308) + Shingle Roof Overhang sheltering
+        Outdoor Brick Furnace/Kitchen Stove (x=242..270) + Wooden Tool Shed Rack & Farm Chest (x=216..242)!
+      - LEFT (x=0..212): Farm stretching further LEFT! 6 framed plots (x=24, 52, 80, 108, 136, 164),
+        stone watering well, scarecrow, oak tree, picket fence & sunlit/moonlit hills!
     """
     c = PixelCanvas(320, 180, DAY_MID if daytime else "SKY_MID")
     if daytime:
@@ -890,103 +1038,121 @@ def gen_v3_backyard_farm_bg(daytime=True):
         c.rect(0, 42, 320, 34, DAY_MID)
         c.rect_dither(0, 72, 320, 8, DAY_MID, DAY_LOW, 0.5)
         c.rect(0, 80, 320, 32, DAY_LOW)
-        c.circle(248, 26, 11, DAY_SUN); c.circle(246, 24, 6, "WHT_HI")
-        c.ellipse(110, 26, 22, 8, "WHT_HI"); c.ellipse(126, 29, 16, 6, "WHT_HI")
-        c.ellipse(196, 38, 18, 6, "WHT_HI")
+        c.circle(56, 26, 11, DAY_SUN); c.circle(54, 24, 6, "WHT_HI")
+        c.ellipse(116, 28, 22, 7, "WHT_HI"); c.ellipse(132, 31, 15, 5, "WHT_HI")
+        c.ellipse(190, 24, 18, 6, "WHT_HI")
     else:
         c.rect(0, 0, 320, 44, "SKY_TOP")
         c.rect_dither(0, 40, 320, 8, "SKY_TOP", "SKY_MID", 0.5)
         c.rect(0, 48, 320, 38, "SKY_MID")
         c.rect_dither(0, 82, 320, 8, "SKY_MID", "SKY_LOW", 0.5)
         c.rect(0, 90, 320, 24, "SKY_LOW")
-        c.circle(246, 28, 10, "STAR"); c.circle(250, 25, 8.5, "SKY_TOP")
-        for sx, sy in [(78, 18), (112, 34), (144, 16), (176, 28), (208, 14), (284, 24), (298, 44)]:
+        c.circle(58, 28, 10, "STAR"); c.circle(62, 25, 8.5, "SKY_TOP")
+        for sx, sy in [(24, 18), (94, 24), (128, 16), (164, 28), (196, 14), (218, 36)]:
             c.p(sx, sy, "STAR")
 
-    # Distant rolling green hills & cozy oak trees
+    # Distant rolling green hills stretching left!
     hill_far = (98, 158, 86, 255) if daytime else (38, 64, 58, 255)
     hill_near = (74, 134, 68, 255) if daytime else (28, 48, 46, 255)
-    c.ellipse(120, 108, 92, 26, hill_far)
-    c.ellipse(246, 110, 98, 28, hill_far)
-    c.ellipse(180, 116, 132, 22, hill_near)
+    c.ellipse(70, 108, 96, 26, hill_far)
+    c.ellipse(180, 110, 94, 26, hill_far)
+    c.ellipse(110, 116, 136, 22, hill_near)
 
-    # Background Oak Tree behind center-right fence
+    # Background Oak Tree & Cozy Garden Scarecrow on Left
     trunk = W_WOOD_MID if daytime else W_WOOD_DK
     leaf_dk = (48, 102, 54, 255) if daytime else (22, 42, 40, 255)
     leaf_md = (76, 142, 68, 255) if daytime else (32, 62, 52, 255)
     leaf_hi = (114, 178, 86, 255) if daytime else (46, 84, 66, 255)
-    c.rect(206, 70, 12, 40, trunk)
-    c.circle(212, 58, 22, leaf_dk); c.circle(196, 66, 15, leaf_dk); c.circle(228, 66, 15, leaf_dk)
-    c.circle(210, 54, 18, leaf_md); c.circle(196, 62, 12, leaf_md); c.circle(226, 62, 12, leaf_md)
-    c.circle(208, 48, 10, leaf_hi); c.circle(220, 56, 8, leaf_hi)
+    c.rect(64, 68, 12, 42, trunk)
+    c.circle(70, 56, 22, leaf_dk); c.circle(54, 64, 15, leaf_dk); c.circle(86, 64, 15, leaf_dk)
+    c.circle(68, 52, 18, leaf_md); c.circle(54, 60, 12, leaf_md); c.circle(84, 60, 12, leaf_md)
+    c.circle(66, 46, 10, leaf_hi); c.circle(78, 54, 8, leaf_hi)
 
-    # Cozy Wooden Picket Fence across yard (y=96..118)
+    # Cute Wooden Scarecrow behind center-left plots
+    c.rect(148, 76, 3, 28, W_WOOD_SH); c.rect(139, 82, 21, 3, W_WOOD_SH)
+    c.rect(144, 81, 11, 10, "QUILT_MID"); c.circle(149, 75, 4, "GOLD_MID")
+    c.rect(143, 70, 13, 2, W_WOOD_MID); c.rect(146, 66, 7, 4, W_WOOD_MID)
+
+    # Cozy Wooden Picket Fence across left yard (x=0..216)
     f_mid = W_WOOD_HI if daytime else W_WOOD_SH
     f_sh = W_WOOD_MID if daytime else W_WOOD_DK
-    c.rect(52, 102, 268, 3, f_sh); c.rect(52, 112, 268, 3, f_sh)
-    for fx in range(58, 316, 12):
-        c.rect(fx, 96, 5, 22, f_mid)
-        c.vline(fx + 4, 96, 22, f_sh)
-        c.hline(fx, 96, 5, "INK")
+    c.rect(0, 102, 216, 3, f_sh); c.rect(0, 112, 216, 3, f_sh)
+    for fx in range(4, 214, 12):
+        c.rect(fx, 96, 5, 22, f_mid); c.vline(fx + 4, 96, 22, f_sh); c.hline(fx, 96, 5, "INK")
 
-    # Lush Grass Lawn (y=116..180)
+    # Lush Grass Lawn (y=116..180) + Wildflowers!
     g_hi = (114, 176, 84, 255) if daytime else (44, 72, 60, 255)
     g_md = (88, 148, 68, 255) if daytime else (34, 58, 50, 255)
     g_sh = (64, 116, 54, 255) if daytime else (24, 42, 38, 255)
-    c.rect(0, 116, 320, 64, g_md)
-    c.hline(0, 116, 320, g_hi)
-    c.rect(0, 156, 320, 24, g_sh)
-    for gx in range(8, 314, 19):
-        c.p(gx, 122 + (gx % 5), g_hi); c.p(gx + 1, 121 + (gx % 5), g_hi)
-        c.p(gx + 7, 164 + (gx % 7), g_md)
+    c.rect(0, 116, 320, 64, g_md); c.hline(0, 116, 320, g_hi); c.rect(0, 156, 320, 24, g_sh)
+    for gx, fc in [(12, "GOLD_HI"), (38, "RED_HI"), (116, "WHT_HI"), (188, "GOLD_HI"), (204, "RED_HI")]:
+        c.p(gx, 162, fc); c.p(gx, 163, g_hi)
 
-    # Raised Wooden Garden Bed Frame (holds 6 plots at x=76, 104, 132, 160, 188, 216, y=126..152!)
-    c.rect(68, 124, 178, 30, W_WOOD_DK)
-    c.rect(70, 126, 174, 26, W_WOOD_SH)
-    c.hline(68, 124, 178, W_WOOD_HI)
-    c.hline(68, 154, 178, "INK")
+    # Far-Left Cozy Stone Garden Well (x=2..20)
+    c.rect(2, 118, 16, 18, "STEEL_MID"); c.hline(2, 118, 16, "STEEL_HI")
+    c.rect(4, 100, 2, 18, W_WOOD_MID); c.rect(14, 100, 2, 18, W_WOOD_MID)
+    c.poly([(0, 102), (10, 94), (20, 102)], "RED_SH")
 
-    # Left: Rear Wall of Kaela's Workshop + Back Door! (x=0..56)
-    draw_bricks_warm(c, 0, 20, 56, 116, bw=12, bh=6)
-    c.poly([(0, 12), (62, 12), (56, 24), (0, 24)], "RED_SH")
-    c.hline(0, 23, 56, "INK")
-    # Arched Back Door (x=14..44, y=72..134)
-    c.rect(12, 86, 34, 48, W_WOOD_DK); c.circle(29, 86, 17, W_WOOD_DK)
-    c.rect(14, 86, 30, 48, W_WOOD_MID); c.circle(29, 86, 15, W_WOOD_MID)
-    for px in (20, 28, 36):
+    # Raised Wooden Garden Bed Frame stretching LEFT (holds 6 plots at x=24, 52, 80, 108, 136, 164!)
+    c.rect(18, 124, 176, 30, W_WOOD_DK)
+    c.rect(20, 126, 172, 26, W_WOOD_SH)
+    c.hline(18, 124, 176, W_WOOD_HI); c.hline(18, 154, 176, "INK")
+
+    # RIGHT SIDE: Kaela's House Wall (x=266..320) + Roofed Furnace & Tool Shed + Chest beside wall (x=208..266)!
+    draw_bricks_warm(c, 268, 22, 52, 116, bw=12, bh=6)
+    c.poly([(260, 12), (320, 12), (320, 24), (266, 24)], "RED_SH"); c.hline(266, 23, 54, "INK")
+    # Glowing upper house window
+    c.rect(282, 38, 22, 18, W_WOOD_DK)
+    c.rect(284, 40, 18, 14, "FIRE_Y" if not daytime else DAY_LOW)
+    c.vline(293, 40, 14, W_WOOD_SH); c.hline(284, 47, 18, W_WOOD_SH)
+    # Arched Farm Door entering Kaela's Workshop (x=276..308, y=74..134)
+    c.rect(275, 86, 34, 48, W_WOOD_DK); c.circle(292, 86, 17, W_WOOD_DK)
+    c.rect(277, 86, 30, 48, W_WOOD_MID); c.circle(292, 86, 15, W_WOOD_MID)
+    for px in (283, 291, 299):
         c.vline(px, 74, 60, W_WOOD_SH)
-    c.circle(38, 108, 2.0, "GOLD_HI")
-    # Warm glow window beside roof
-    c.rect(18, 40, 22, 18, W_WOOD_DK)
-    c.rect(20, 42, 18, 14, "FIRE_Y" if not daytime else DAY_LOW)
-    c.vline(29, 42, 14, W_WOOD_SH); c.hline(20, 49, 18, W_WOOD_SH)
-    # Stone stepping path from back door
-    for sx in (18, 32, 48):
-        c.ellipse(sx, 140, 6, 3, "STEEL_MID"); c.ellipse(sx, 139, 5, 2, "STEEL_HI")
+    c.circle(282, 108, 2.0, "GOLD_HI")
+    # Stone stepping stones from Farm Door leftward toward garden
+    for sx in (286, 268, 248, 212):
+        c.ellipse(sx, 142, 6, 3, "STEEL_MID"); c.ellipse(sx, 141, 5, 2, "STEEL_HI")
 
-    # Right: Outdoor Stone Hearth Stove & Food Prep Counter (x=258..314, y=94..148)
-    draw_bricks_warm(c, 262, 102, 48, 44, bw=10, bh=5)
-    c.rect(258, 98, 56, 6, W_WOOD_HI); c.hline(258, 98, 56, "INK"); c.hline(258, 104, 56, "INK")
-    # Brick oven fire opening + golden bread loaf / soup pot!
-    c.rect(272, 116, 22, 18, "INK"); c.ellipse(283, 116, 11, 5, "INK")
-    c.rect(275, 126, 16, 7, "FIRE_R"); c.rect(277, 124, 12, 5, "FIRE_O"); c.rect(280, 125, 6, 3, "FIRE_Y")
-    # Simmering iron pot & bread basket on counter
-    c.rect(266, 88, 14, 10, "STEEL_DARK"); c.hline(266, 88, 14, "STEEL_HI")
-    c.ellipse(294, 94, 9, 4, "GOLD_MID"); c.ellipse(293, 93, 6, 2.5, "GOLD_HI")
+    # Slanted Roof Overhang beside House Wall sheltering Furnace, Tool Shed & Chest! (x=206..270)
+    c.rect(210, 82, 4, 56, W_WOOD_SH); c.rect(264, 72, 4, 66, W_WOOD_SH)
+    c.poly([(204, 84), (268, 66), (268, 76), (204, 92)], "RED_SH")
+    c.line(204, 84, 268, 66, "RED_MID", thickness=2); c.hline(204, 91, 64, "INK")
+
+    # Under Roof (left half, x=214..238): Wooden Tool Shed Rack + Farm Chest!
+    c.rect(216, 94, 22, 42, W_WOOD_DK); c.rect(218, 96, 18, 24, W_WOOD_SH)
+    # Hanging watering can, rake & hoe inside shed!
+    c.vline(222, 99, 14, W_WOOD_HI); c.hline(220, 99, 5, "STEEL_HI")
+    c.vline(229, 98, 16, W_WOOD_HI); c.rect(227, 98, 4, 3, "GOLD_HI")
+    # Iron-banded Farm Chest at bottom of Tool Shed (x=215..238, y=122..138)
+    c.rect(215, 122, 22, 16, W_WOOD_MID); c.hline(215, 122, 22, W_WOOD_HI)
+    c.rect(215, 127, 22, 2, "STEEL_DARK"); c.rect(224, 126, 4, 4, "GOLD_HI")
+    c.hline(215, 138, 22, "INK")
+
+    # Under Roof (right half beside house wall, x=240..266): Outdoor Brick Furnace / Farm Oven!
+    draw_bricks_warm(c, 240, 86, 26, 52, bw=9, bh=5)
+    c.rect(239, 102, 28, 4, W_WOOD_HI); c.hline(239, 102, 28, "INK")
+    c.rect(245, 114, 16, 18, "INK"); c.ellipse(253, 114, 8, 4, "INK")
+    c.rect(247, 124, 12, 6, "FIRE_R"); c.rect(249, 123, 8, 4, "FIRE_O"); c.p(253, 124, "FIRE_Y")
+    # Simmering pot & bread loaf on oven ledge
+    c.rect(243, 94, 10, 8, "STEEL_DARK"); c.hline(243, 94, 10, "STEEL_HI")
+    c.ellipse(258, 98, 6, 3, "GOLD_MID"); c.ellipse(258, 97, 4, 2, "GOLD_HI")
+
     if not daytime:
-        c.draw_glow(283, 122, 46, "FIRE_O", max_alpha=42, dither=True)
+        c.draw_glow(253, 122, 46, "FIRE_O", max_alpha=44, dither=True)
     return c
 
 
 def gen_v3_basement_enchant_bg():
     """
-    320x180 Pure 16-Bit V3 Underground Enchanting Table Cellar beneath Kaela's Workshop!
-      - Left (x=14..58): Wooden Cellar Ladder/Stairs climbing up into Kaela's Workshop
-      - Center (x=90..230): Stone brick alcove with glowing floor runes + space for up to 15 Bookshelves & Enchanting Table!
-      - Right (x=242..306): Enchanted Book Pedestal, Lapis Chest & Glowing Amethyst Soul Lantern!
+    320x180 Pure 16-Bit V3 Underground Enchanting Cellar — Real Staircase + Richer Arcane Furniture (Points 7 & 23!):
+      - Left (x=6..66): Descending Wooden & Stone Staircase synced with Workshop's Basement Staircase!
+      - Center (x=86..236): Stone brick vault, inlaid golden arcane floor circle, glowing amethyst shelf,
+        soul lanterns, Grindstone spot, 0..15 Bookshelves & Enchanting Table!
+      - Right (x=244..314): Expanded Alchemist Book Pedestal, Potion Rack & Wall Scroll Tapestry!
     """
     c = PixelCanvas(320, 180, (34, 28, 48, 255))
-    # Deep Cellar Stone Brick Walls (y=14..128)
     for y in range(14, 128, 8):
         off = 8 if ((y // 8) % 2 == 1) else 0
         for x in range(-off, 320, 16):
@@ -999,52 +1165,67 @@ def gen_v3_basement_enchant_bg():
             c.rect(bx0, by0, bx1 - bx0, by1 - by0, col)
             c.hline(bx0, by0, bx1 - bx0, (66, 56, 88, 255))
 
-    # Ceiling timber beams + cellar hatch at top-left
+    # Ceiling timber beams + stone pillars
     c.rect(0, 0, 320, 15, W_WOOD_DK); c.rect(0, 11, 320, 4, W_WOOD_SH); c.hline(0, 15, 320, "INK")
-    for bx in (4, 82, 234, 310):
+    for bx in (4, 80, 236, 310):
         c.rect(bx, 12, 6, 116, W_WOOD_DK); c.rect(bx + 1, 12, 3, 116, W_WOOD_SH)
 
     # Dark Slate Stone Flagstone Floor (y=128..180)
     c.rect(0, 128, 320, 52, (28, 24, 42, 255))
     for y in range(128, 180, 10):
-        c.hline(0, y, 320, (18, 14, 28, 255))
-        c.hline(0, y + 1, 320, (44, 38, 62, 255))
+        c.hline(0, y, 320, (18, 14, 28, 255)); c.hline(0, y + 1, 320, (44, 38, 62, 255))
         for x in range((y * 7) % 24, 320, 26):
             c.vline(x, y, 10, (18, 14, 28, 255))
     c.hline(0, 128, 320, "INK")
 
-    # Left: Wooden Cellar Ladder & Overhead Trapdoor Shaft leading UP to Workshop!
-    c.rect(16, 4, 34, 12, (88, 62, 42, 255))
-    c.rect(20, 12, 4, 124, W_WOOD_MID); c.vline(21, 12, 124, W_WOOD_HI)
-    c.rect(42, 12, 4, 124, W_WOOD_MID); c.vline(43, 12, 124, W_WOOD_HI)
-    for ry in range(22, 134, 12):
-        c.rect(22, ry, 22, 3, W_WOOD_HI); c.hline(22, ry + 3, 22, "INK")
+    # LEFT: Real Descending Wooden & Stone Basement Staircase synced w/ Workshop! (x=6..66)
+    c.rect(8, 14, 48, 114, (22, 18, 34, 255))
+    # Warm Workshop light spilling down from the upper-left doorway!
+    c.draw_glow(20, 22, 36, "GOLD_HI", max_alpha=46, dither=True)
+    # 10 crisp descending oak stair steps from top-left (x=10, y=32) down to floor (x=54, y=126)!
+    for si in range(10):
+        sx = 10 + si * 5
+        sy = 34 + si * 9
+        c.rect(sx, sy, 22, 9, W_WOOD_SH)
+        c.rect(sx, sy, 22, 4, W_WOOD_MID)
+        c.hline(sx, sy, 22, W_WOOD_HI)
+        c.hline(sx, sy + 8, 22, "INK")
+    # Slanted wooden handrail & banister posts
+    c.line(12, 26, 66, 112, W_WOOD_HI, thickness=2)
+    for px, py in [(20, 38), (38, 66), (56, 94), (66, 112)]:
+        c.rect(px, py, 3, max(4, 130 - py), W_WOOD_MID)
 
-    # Center Carpet & Enchanting Pedestal Rug (crimson & gold rune trim)
-    c.rect(96, 134, 128, 28, "QUILT_SH")
-    c.rect(100, 136, 120, 24, "QUILT_MID")
+    # Center Carpet & Inlaid Arcane Rune Trim
+    c.rect(96, 134, 128, 28, "QUILT_SH"); c.rect(100, 136, 120, 24, "QUILT_MID")
     c.hline(100, 138, 120, "GOLD_MID"); c.hline(100, 157, 120, "GOLD_MID")
+    c.ellipse(160, 148, 34, 7, "GOLD_HI"); c.ellipse(160, 148, 30, 5, "QUILT_MID")
 
-    # Arcane Violet Lanterns hanging left & right of enchanting alcove
+    # Arcane Cyan Soul Lanterns + Glowing Amethyst Crystal Cluster on stone alcove shelf!
     for lx in (96, 224):
         c.vline(lx, 14, 18, "STEEL_DARK")
         c.rect(lx - 4, 32, 9, 2, "STEEL_SH")
-        c.rect(lx - 3, 34, 7, 9, (118, 226, 255, 255))
-        c.rect(lx - 1, 36, 3, 5, "WHT_HI")
+        c.rect(lx - 3, 34, 7, 9, (118, 226, 255, 255)); c.rect(lx - 1, 36, 3, 5, "WHT_HI")
         c.rect(lx - 4, 43, 9, 2, "STEEL_SH")
         c.draw_glow(lx, 38, 42, (98, 186, 255, 255), max_alpha=46, dither=True)
 
-    # Right: Lapis & Enchanted Book Alcove Pedestal (x=248..298)
-    c.rect(248, 114, 46, 24, W_WOOD_DK)
-    c.rect(250, 116, 42, 20, W_WOOD_SH)
+    # Right Wall: Arcane Tapestry Banner + Alchemy Potion Shelf!
+    c.rect(254, 24, 34, 34, (64, 36, 108, 255)); c.rect(257, 27, 28, 28, (88, 50, 148, 255))
+    c.hline(253, 24, 36, "GOLD_HI"); c.circle(271, 40, 5, "GOLD_MID"); c.p(271, 40, (132, 232, 255, 255))
+    c.rect(248, 72, 54, 4, W_WOOD_MID); c.hline(248, 72, 54, W_WOOD_HI)
+    # Glowing potion vials & amethyst shard on shelf!
+    for px, col in [(253, "RED_HI"), (261, (116, 226, 255, 255)), (269, (124, 238, 138, 255)), (277, (206, 132, 255, 255))]:
+        c.rect(px, 64, 5, 8, col); c.p(px + 1, 65, "WHT_HI"); c.rect(px + 1, 62, 3, 2, W_WOOD_HI)
+    c.poly([(288, 72), (291, 61), (295, 72)], (188, 118, 255, 255))
+    c.poly([(293, 72), (297, 64), (300, 72)], (228, 186, 255, 255))
+
+    # Right: Lapis & Enchanted Book Alcove Pedestal (x=246..300)
+    c.rect(248, 114, 46, 24, W_WOOD_DK); c.rect(250, 116, 42, 20, W_WOOD_SH)
     c.rect(246, 110, 50, 5, W_WOOD_HI); c.hline(246, 110, 50, "INK")
-    # Glowing Lapis Bowl & Enchanted Purple Book on right desk!
     c.ellipse(262, 108, 7, 3, "STEEL_MID")
     c.circle(260, 106, 2.2, (42, 94, 236, 255)); c.circle(264, 106, 2.2, (116, 174, 255, 255))
     c.rect(274, 103, 14, 7, (142, 76, 228, 255)); c.hline(275, 104, 12, (226, 186, 255, 255))
     c.vline(280, 103, 7, "GOLD_HI")
 
-    # Center Mystical Glow around Enchanting Table spot!
     c.draw_glow(160, 108, 68, (158, 92, 248, 255), max_alpha=42, dither=True)
     return c
 
@@ -1246,6 +1427,18 @@ def gen_v3_grindstone_prop():
     return frames
 
 
+def gen_v3_delivery_chest():
+    """18x16 Compact Iron-Banded Oak Delivery Chest handed between inside & outside Pemaloe couriers!"""
+    c = PixelCanvas(18, 16)
+    c.rect(2, 3, 14, 11, W_WOOD_MID)
+    c.rect(2, 3, 14, 4, W_WOOD_HI)
+    c.rect(2, 7, 14, 2, "STEEL_DARK"); c.hline(2, 8, 14, "STEEL_SH")
+    c.vline(4, 3, 11, "STEEL_SH"); c.vline(13, 3, 11, "STEEL_SH")
+    c.rect(8, 6, 3, 4, "GOLD_HI"); c.p(9, 8, "INK")
+    c.add_sel_outline("INK")
+    return [c]
+
+
 def generate_all_v3_world(out_dir: Path):
     from gen_backgrounds import (
         draw_anvil_sprite,
@@ -1260,13 +1453,13 @@ def generate_all_v3_world(out_dir: Path):
 
     hub_day = gen_v3_hub_bg(daytime=True)
     hub_day.img.save(out_dir / "workshop_hub_bg_day.png")
-    meta["workshop_hub_bg_day"] = {"file": "workshop_hub_bg_day.png", "frameWidth": 320, "frameHeight": 180, "frames": 1, "cols": 1}
+    meta["workshop_hub_bg_day"] = {"file": "workshop_hub_bg_day.png", "frameWidth": 480, "frameHeight": 180, "frames": 1, "cols": 1}
 
     hub_night = gen_v3_hub_bg(daytime=False)
     hub_night.img.save(out_dir / "workshop_hub_bg_night.png")
     hub_night.img.save(out_dir / "workshop_hub_bg.png")
-    meta["workshop_hub_bg_night"] = {"file": "workshop_hub_bg_night.png", "frameWidth": 320, "frameHeight": 180, "frames": 1, "cols": 1}
-    meta["workshop_hub_bg"]       = {"file": "workshop_hub_bg.png",       "frameWidth": 320, "frameHeight": 180, "frames": 1, "cols": 1}
+    meta["workshop_hub_bg_night"] = {"file": "workshop_hub_bg_night.png", "frameWidth": 480, "frameHeight": 180, "frames": 1, "cols": 1}
+    meta["workshop_hub_bg"]       = {"file": "workshop_hub_bg.png",       "frameWidth": 480, "frameHeight": 180, "frames": 1, "cols": 1}
 
     forge = gen_v3_forge_stage_bg(daytime=False)
     forge.img.save(out_dir / "forge_stage_bg.png")
@@ -1319,7 +1512,8 @@ def generate_all_v3_world(out_dir: Path):
 
     meta["farm_tiles"]     = pack_strip(gen_v3_farm_tiles(), out_dir / "farm_tiles.png")
     meta["enchant_table"]  = pack_strip(gen_v3_enchant_table(), out_dir / "enchant_table.png")
-    meta["bookshelf_prop"] = pack_strip(gen_v3_bookshelf_prop(), out_dir / "bookshelf_prop.png")
-    meta["trapdoor_prop"]  = pack_strip(gen_v3_trapdoor_prop(), out_dir / "trapdoor_prop.png")
+    meta["bookshelf_prop"]  = pack_strip(gen_v3_bookshelf_prop(), out_dir / "bookshelf_prop.png")
+    meta["trapdoor_prop"]   = pack_strip(gen_v3_trapdoor_prop(), out_dir / "trapdoor_prop.png")
     meta["grindstone_prop"] = pack_strip(gen_v3_grindstone_prop(), out_dir / "grindstone_prop.png")
+    meta["delivery_chest"]  = pack_strip(gen_v3_delivery_chest(), out_dir / "delivery_chest.png")
     return meta

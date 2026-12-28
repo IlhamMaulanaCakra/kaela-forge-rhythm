@@ -20,6 +20,7 @@ export class AudioEngine {
 
     this.offsetMs = 0; // User audio calibration offset in ms
     this.volume = 0.85;
+    this.bgmVolume = 0.78;
     this.sfxVolume = 0.9;
     this.noiseBuffer = null;
 
@@ -37,7 +38,7 @@ export class AudioEngine {
       this.masterGain.connect(this.ctx.destination);
 
       this.bgmGain = this.ctx.createGain();
-      this.bgmGain.gain.value = 0.78;
+      this.bgmGain.gain.value = this.bgmVolume;
       this.bgmGain.connect(this.masterGain);
 
       this.sfxGain = this.ctx.createGain();
@@ -50,6 +51,24 @@ export class AudioEngine {
       this.ctx.resume();
     }
     return this.ctx;
+  }
+
+  setBgmVolume(v01) {
+    this.bgmVolume = Math.max(0, Math.min(1, Number(v01) || 0));
+    if (this.ctx && this.bgmGain) {
+      const t = this.ctx.currentTime;
+      this.bgmGain.gain.cancelScheduledValues(t);
+      this.bgmGain.gain.setTargetAtTime(this.bgmVolume, t, 0.02);
+    }
+  }
+
+  setSfxVolume(v01) {
+    this.sfxVolume = Math.max(0, Math.min(1, Number(v01) || 0));
+    if (this.ctx && this.sfxGain) {
+      const t = this.ctx.currentTime;
+      this.sfxGain.gain.cancelScheduledValues(t);
+      this.sfxGain.gain.setTargetAtTime(this.sfxVolume, t, 0.02);
+    }
   }
 
   _createNoiseBuffer() {
@@ -91,7 +110,7 @@ export class AudioEngine {
     if (!buf) return;
 
     this.bgmGain.gain.cancelScheduledValues(ctx.currentTime);
-    this.bgmGain.gain.setValueAtTime(0.78, ctx.currentTime);
+    this.bgmGain.gain.setValueAtTime(this.bgmVolume, ctx.currentTime);
 
     const src = ctx.createBufferSource();
     src.buffer = buf;

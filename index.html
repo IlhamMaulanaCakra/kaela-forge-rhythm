@@ -6,104 +6,88 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#120d18" />
-  <title>Kaela's Forge — Pure 16-Bit Pixel Blacksmith &amp; Mining Rhythm Game</title>
+  <title>Kaela's Forge</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-dot"></div>
-      <div>
-        <h1>KAELA'S FORGE</h1>
-        <span>Legendary Blacksmith Sim • MC Mines, Backyard Farm &amp; Basement Enchanting</span>
-      </div>
-    </div>
-
-    <div class="toolbar-actions">
-      <span id="hud-best" class="hud-best">Day 1 • 3/3 Act • 0c • Lv 0 XP</span>
-      <div id="room-nav-desktop" class="room-nav hidden">
-        <button id="btn-room-workshop" class="px-btn active" type="button" title="Workshop (1)">Workshop</button>
-        <button id="btn-room-farm" class="px-btn" type="button" title="Backyard Farm — 0 Day Cost (2)">Farm</button>
-        <button id="btn-room-basement" class="px-btn" type="button" title="Basement Enchanting — 0 Day Cost (3)">Enchant</button>
-      </div>
-      <button id="btn-ledger" class="px-btn hidden" title="Orders, Chest, Market &amp; Upgrades (O)">Orders &amp; Market</button>
-      <button id="btn-workshop" class="px-btn hidden" title="Return to Workshop Hub">Workshop</button>
-      <button id="btn-practice" class="px-btn active" title="Toggle Melatonin Visual Cue Rings &amp; Timing Bar">Practice: ON</button>
-      <button id="btn-onebtn" class="px-btn active" title="Toggle 1-Button (Space) vs 2-Button (Space+X)">1-Button (Space)</button>
-      <button id="btn-sprites" class="px-btn" title="Inspect all V3 pure pixel sprite sheets &amp; animations (V)">Sprites (V)</button>
-      <button id="btn-help" class="px-btn" title="How to Play">How to Play</button>
-    </div>
-  </header>
-
   <main class="stage-wrap">
     <div class="canvas-frame">
       <canvas id="game-canvas" width="320" height="180"></canvas>
       <canvas id="ui-canvas" width="1280" height="720"></canvas>
 
+      <!-- Floating Gear Settings Icon (Always Accessible, Zero Topbar Clutter!) -->
+      <button id="btn-settings" class="gear-fab hidden" type="button" title="Settings &amp; Menu" aria-label="Settings">⚙</button>
+
+      <!-- Translucent Collapsible Order Tracker Sidebar (Hub Screen Edge) -->
+      <aside id="order-sidebar" class="order-sidebar hidden" aria-label="Active Orders">
+        <button id="order-sidebar-toggle" class="os-toggle" type="button">
+          <span id="os-toggle-label">ORDERS (0)</span>
+          <span id="os-toggle-arrow">▸</span>
+        </button>
+        <div id="order-sidebar-panel" class="os-panel">
+          <div class="os-head">
+            <span id="os-head-title">COMMISSIONS</span>
+            <button id="os-deliver-all" class="px-btn buy sm hidden" type="button">Deliver All</button>
+          </div>
+          <div id="os-list" class="os-list"></div>
+        </div>
+      </aside>
+
       <!-- Splash Overlay -->
       <div id="splash-overlay" class="overlay">
-        <div class="card">
+        <div class="card rpg-frame">
           <h2>KAELA'S FORGE</h2>
           <p class="subtitle">
-            Kaela Kovalskia — the legendary Blacksmith living peacefully in her home &amp; workshop!<br />
-            Take daily orders (up to <strong>8</strong>), mine 3 MC RNG caves with <strong>Fog-of-War</strong>,
-            <strong>Lapis</strong>, breakable <strong>Pickaxe Tiers</strong> &amp; <strong>2× Double-Time</strong>,
-            tend your <strong>Backyard Farm</strong> (0 day cost), enchant gear in the <strong>Basement</strong>
-            with MC XP, buy/sell at the <strong>Market</strong>, and take your <strong>1/4 Sleep</strong> each day!
+            Welcome to Kaela Kovalskia's cozy hillside smithy.<br />
+            Take daily commissions at the board, gather ores in the mines, forge gleaming weapons and tools on the beat, tend your yard farm, and enchant gear down in the cellar.
           </p>
           <div class="pill-row">
-            <span class="pill"><b>3/4 Active + 1/4 Sleep</b> Cap</span>
-            <span class="pill"><b>1/2/3</b> Workshop • Farm • Basement</span>
-            <span class="pill"><b>O / M</b> Orders &amp; Market</span>
-            <span class="pill"><b>2×</b> Double-Time Mode</span>
+            <span class="pill"><b>A / D</b> or Click to Walk</span>
+            <span class="pill"><b>Space / Click</b> One-Button Rhythm</span>
+            <span class="pill"><b>⚙</b> Settings, Audio &amp; Guide</span>
           </div>
-          <button id="btn-enter-workshop" class="px-btn primary" disabled>LOADING...</button>
-          <p id="splash-status" class="status-line">Preparing pure 16-bit workshop assets...</p>
+          <button id="btn-enter-workshop" class="px-btn forge lg" disabled>LOADING...</button>
+          <p id="splash-status" class="status-line">Warming up the forge...</p>
         </div>
       </div>
 
-      <!-- Pause Overlay -->
+      <!-- Pause Overlay (ESC / P during Mining & Forging) -->
       <div id="pause-overlay" class="overlay hidden">
-        <div class="card compact">
-          <h2 id="pause-title">STAGE PAUSED</h2>
-          <div class="pause-row">
-            <label for="offset-slider">Audio Offset:</label>
-            <div class="offset-controls">
-              <button id="offset-minus" class="px-btn offset-step" type="button" aria-label="Decrease audio offset">-5</button>
-              <input id="offset-slider" type="range" min="-120" max="120" step="5" value="0" />
-              <button id="offset-plus" class="px-btn offset-step" type="button" aria-label="Increase audio offset">+5</button>
-            </div>
-            <span id="offset-val">+0 ms</span>
-          </div>
+        <div class="card compact rpg-frame">
+          <h2 id="pause-title">PAUSED</h2>
           <div class="btn-stack">
-            <button id="pause-resume" class="px-btn primary">Resume (ESC)</button>
-            <button id="pause-restart" class="px-btn">Restart Stage</button>
-            <button id="pause-hub" class="px-btn">Abandon to Workshop (Refunds Slot)</button>
+            <button id="pause-resume" class="px-btn buy">Resume</button>
+            <button id="pause-settings" class="px-btn">Audio &amp; Settings</button>
+            <button id="pause-restart" class="px-btn forge">Restart Stage</button>
+            <button id="pause-hub" class="px-btn danger">Return to Workshop</button>
           </div>
         </div>
       </div>
 
       <!-- Results Overlay -->
       <div id="results-overlay" class="overlay results-side hidden">
-        <div class="card compact">
+        <div class="card compact rpg-frame">
           <div class="res-header">
             <div id="res-rank" class="res-rank rank-s">S</div>
             <div>
-              <h2 id="res-title" style="font-size: 16px; margin-bottom: 2px;">SHIFT COMPLETE!</h2>
-              <div id="res-quip" class="subtitle" style="margin: 0; font-size: 11px;"></div>
+              <h2 id="res-title" style="font-size: 15px; margin-bottom: 2px;">SHIFT COMPLETE</h2>
+              <div id="res-quip" class="subtitle" style="margin: 0; font-size: 12px;"></div>
             </div>
           </div>
 
           <div class="res-stats">
             <div class="res-stat"><span>Score</span><b id="res-score">0</b></div>
             <div class="res-stat"><span>Accuracy</span><b id="res-acc">100%</b></div>
-            <div class="res-stat"><span>XP Gained</span><b id="res-xp">+0 XP</b></div>
+            <div class="res-stat"><span>Experience</span><b id="res-xp">Lv 0</b></div>
             <div class="res-stat"><span id="res-extra-label">Haul</span><b id="res-swords">0</b></div>
           </div>
           <div id="res-details" class="res-details"></div>
           <div id="res-breakdown" class="res-breakdown"></div>
           <div class="btn-row">
-            <button id="res-hub" class="px-btn primary" style="padding: 8px 14px; font-size: 12px;">Back to Workshop</button>
+            <button id="res-hub" class="px-btn buy" style="padding: 8px 16px; font-size: 13px;">Back to Workshop</button>
           </div>
         </div>
       </div>
@@ -111,31 +95,31 @@
 
     <!-- Mobile Portrait Handheld Control Deck -->
     <section id="mobile-deck" class="mobile-deck" aria-label="Mobile Touch Controls">
-      <!-- Hub Mobile Panel (Workshop / Farm / Basement) -->
+      <!-- Hub Mobile Panel -->
       <div id="mob-hub-panel" class="mob-panel">
         <div class="mob-status-card">
           <div class="mob-status-top">
             <span id="mob-phase-pill" class="mob-badge day">☀ D1 MORNING</span>
-            <span id="mob-slots-pill" class="mob-badge gold">3/3 ACT</span>
-            <span id="mob-coins-pill" class="mob-badge gold">0c</span>
-            <span id="mob-xp-pill" class="mob-badge">Lv0 XP</span>
+            <span id="mob-slots-pill" class="mob-badge gold">3/3</span>
+            <span id="mob-coins-pill" class="mob-badge gold">30c</span>
+            <span id="mob-xp-pill" class="mob-badge">Lv 0</span>
           </div>
-          <div id="mob-goal-text" class="mob-goal-text">Check Orders, Wear Coat &amp; Choose a Mine!</div>
-          <div id="mob-dialogue-box" class="mob-dialogue-box">Tap anywhere on screen or use the buttons below!</div>
+          <div id="mob-goal-text" class="mob-goal-text">Check Orders, Wear Coat &amp; Head to the Mines</div>
+          <div id="mob-dialogue-box" class="mob-dialogue-box">Tap anywhere on screen or use the controls below.</div>
         </div>
 
-        <div class="mob-room-bar" aria-label="Switch Home Room">
+        <div class="mob-room-bar" aria-label="Switch Room">
           <button id="mob-rm-workshop" class="mob-room-btn active" type="button">Workshop</button>
-          <button id="mob-rm-farm" class="mob-room-btn" type="button">Farm (Free)</button>
-          <button id="mob-rm-basement" class="mob-room-btn" type="button">Enchant (Free)</button>
+          <button id="mob-rm-farm" class="mob-room-btn" type="button">Farm</button>
+          <button id="mob-rm-basement" class="mob-room-btn" type="button">Basement</button>
         </div>
 
-        <div id="mob-stations-grid" class="mob-stations-grid" aria-label="Quick Walk to Station">
+        <div id="mob-stations-grid" class="mob-stations-grid" aria-label="Quick Walk">
           <button id="mob-st-bed" class="mob-station-btn" type="button" data-station="bed">Bed</button>
+          <button id="mob-st-chest" class="mob-station-btn" type="button" data-station="chest">Chest</button>
           <button id="mob-st-capstock" class="mob-station-btn" type="button" data-station="capstock">Coat</button>
-          <button id="mob-st-door" class="mob-station-btn" type="button" data-station="door">Mine</button>
-          <button id="mob-st-monitor" class="mob-station-btn" type="button" data-station="monitor">Market</button>
-          <button id="mob-st-galon" class="mob-station-btn" type="button" data-station="galon">Galon</button>
+          <button id="mob-st-door" class="mob-station-btn" type="button" data-station="door">Mines</button>
+          <button id="mob-st-monitor" class="mob-station-btn" type="button" data-station="monitor">Board</button>
           <button id="mob-st-anvil" class="mob-station-btn" type="button" data-station="anvil">Forge</button>
         </div>
 
@@ -150,17 +134,17 @@
           </div>
           <div class="mob-extras-row">
             <button id="mob-quirk" class="mob-btn mob-mini" type="button">Emote</button>
-            <button id="mob-ledger-btn" class="mob-btn mob-mini accent" type="button">Orders • Market • Tools</button>
+            <button id="mob-ledger-btn" class="mob-btn mob-mini accent" type="button">Orders &amp; Market</button>
           </div>
         </div>
       </div>
 
-      <!-- Rhythm Stage (Mining & Forging) Mobile Panel -->
+      <!-- Rhythm Stage Mobile Panel -->
       <div id="mob-rhythm-panel" class="mob-panel hidden">
         <div class="mob-stage-hud">
           <div class="mob-stage-info">
             <div id="mob-stage-title" class="mob-stage-title">MINESHAFT • BAG 0/12</div>
-            <div id="mob-stage-sub" class="mob-stage-sub">No ores mined yet</div>
+            <div id="mob-stage-sub" class="mob-stage-sub">No ores gathered yet</div>
           </div>
           <div class="mob-stage-right">
             <div class="mob-score-box">
@@ -172,8 +156,9 @@
         </div>
 
         <div id="mob-cue-strip" class="mob-cue-strip">
-          <div id="mob-cue-text" class="mob-cue-text">TAP / HOLD ON THE BEAT!</div>
+          <div id="mob-cue-text" class="mob-cue-text">TAP / HOLD ON THE BEAT</div>
           <div id="mob-hold-bar-wrap" class="mob-hold-bar-wrap hidden">
+            <div id="mob-hold-bar-target" class="mob-hold-bar-target"></div>
             <div id="mob-hold-bar-fill" class="mob-hold-bar-fill"></div>
           </div>
         </div>
@@ -183,22 +168,57 @@
             <span id="mob-pad-main" class="mob-pad-main">TAP / HOLD</span>
             <span id="mob-pad-sub" class="mob-pad-sub">Tap here or directly on the stage above</span>
           </button>
-          <button id="mob-flip-btn" class="mob-pad flip hidden" type="button">
-            <span class="mob-pad-main">FLIP</span>
-            <span class="mob-pad-sub">Tongs Flip</span>
-          </button>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- Workshop Ledger Modal: Orders | Chest & Tools | Market (Buy/Sell) | Upgrades -->
-  <div id="ledger-modal" class="modal-backdrop hidden">
-    <div class="ws-shell">
+  <!-- Floating Gear Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="ws-shell ws-shell-sm rpg-frame">
       <div class="ws-header">
         <div>
-          <h3>KAELA'S WORKSHOP LEDGER &amp; MARKET</h3>
-          <div id="ledger-summary" class="ws-sub">Day 1 • Coins: 0c • Lv 0 XP</div>
+          <h3>SETTINGS</h3>
+          <div class="ws-sub">Audio, Calibration, Gallery &amp; Guide</div>
+        </div>
+        <button id="settings-close" class="px-btn" type="button">Close</button>
+      </div>
+      <div class="ws-body">
+        <div class="set-row">
+          <div class="set-label"><span>Music Volume (BGM)</span><b id="set-bgm-val">78%</b></div>
+          <input id="set-bgm-vol" class="set-slider" type="range" min="0" max="100" step="2" value="78" />
+        </div>
+        <div class="set-row">
+          <div class="set-label"><span>Sound Effects (SFX)</span><b id="set-sfx-val">90%</b></div>
+          <input id="set-sfx-vol" class="set-slider" type="range" min="0" max="100" step="2" value="90" />
+        </div>
+        <div class="set-row">
+          <div class="set-label"><span>Audio Sync Offset</span><b id="set-offset-val">+0 ms</b></div>
+          <div class="offset-controls">
+            <button id="set-offset-minus" class="px-btn offset-step" type="button">-5</button>
+            <input id="set-offset-slider" class="set-slider" type="range" min="-120" max="120" step="5" value="0" />
+            <button id="set-offset-plus" class="px-btn offset-step" type="button">+5</button>
+          </div>
+        </div>
+        <div class="set-actions">
+          <button id="set-open-sprites" class="px-btn enchant" type="button">Sprite Gallery</button>
+          <button id="set-open-help" class="px-btn forge" type="button">Field Guide</button>
+        </div>
+        <div class="set-actions">
+          <button id="set-return-hub" class="px-btn danger hidden" type="button">Exit Stage to Workshop</button>
+          <button id="set-reset-save" class="px-btn danger" type="button">Reset Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Workshop Ledger Modal: Orders | Chest & Tools | Market | Upgrades -->
+  <div id="ledger-modal" class="modal-backdrop hidden">
+    <div class="ws-shell rpg-frame">
+      <div class="ws-header">
+        <div>
+          <h3>WORKSHOP LEDGER &amp; MARKET</h3>
+          <div id="ledger-summary" class="ws-sub">Day 1 • 30c • Lv 0</div>
         </div>
         <button id="ledger-close" class="px-btn" type="button">Close</button>
       </div>
@@ -212,31 +232,31 @@
     </div>
   </div>
 
-  <!-- Mine Expedition Destination Picker Modal (w/ Day-1 Double-Time Toggle!) -->
+  <!-- Mine Expedition Destination Picker Modal -->
   <div id="mine-modal" class="modal-backdrop hidden">
-    <div class="ws-shell ws-shell-med">
+    <div class="ws-shell ws-shell-med rpg-frame">
       <div class="ws-header">
         <div>
-          <h3>CHOOSE MINE EXPEDITION (1/4 DAY)</h3>
-          <div id="mine-modal-sub" class="ws-sub">Only 1 mine per trip • Auto-returns gracefully when Backpack fills!</div>
+          <h3>CHOOSE A MINE</h3>
+          <div id="mine-modal-sub" class="ws-sub">Pick your destination for this outing</div>
         </div>
         <button id="mine-close" class="px-btn" type="button">Close</button>
       </div>
       <div class="ws-mode-bar">
         <span id="mine-pick-info" class="ws-card-meta">Pickaxe: Iron (60/60)</span>
-        <button id="mine-dt-toggle" class="px-btn" type="button">Pace: Normal (25 Blocks)</button>
+        <button id="mine-dt-toggle" class="px-btn" type="button">Normal</button>
       </div>
       <div id="mine-list" class="ws-body"></div>
     </div>
   </div>
 
-  <!-- Forge Queue Planner Modal (w/ Coal Fuel + Day-1 Double-Time Toggle!) -->
+  <!-- Forge Queue Planner & Anvil Repair Modal -->
   <div id="forge-modal" class="modal-backdrop hidden">
-    <div class="ws-shell">
+    <div class="ws-shell rpg-frame">
       <div class="ws-header">
         <div>
-          <h3>FORGE SHIFT PLANNER (1/4 DAY)</h3>
-          <div id="forge-modal-sub" class="ws-sub">Coal is required for forging • Select items in forging order!</div>
+          <h3>SMITHING BAY &amp; ANVIL</h3>
+          <div id="forge-modal-sub" class="ws-sub">Select items in forging order</div>
         </div>
         <button id="forge-close" class="px-btn" type="button">Close</button>
       </div>
@@ -244,25 +264,25 @@
       <div id="forge-queue-box" class="ws-queue-box"></div>
       <div class="ws-tabs">
         <button id="ftab-orders" class="ws-tab active" type="button">Active Orders</button>
-        <button id="ftab-free" class="ws-tab" type="button">Free Craft (Tools/Stock)</button>
-        <button id="ftab-repair" class="ws-tab" type="button">Anvil Repair &amp; Combine (Free)</button>
+        <button id="ftab-free" class="ws-tab" type="button">Free Craft</button>
+        <button id="ftab-repair" class="ws-tab" type="button">Repair &amp; Combine</button>
       </div>
       <div id="forge-picker-body" class="ws-body"></div>
       <div id="forge-footer" class="ws-footer">
-        <button id="forge-dt-toggle" class="px-btn" type="button">Pace: Normal</button>
-        <span id="forge-rush-note" class="ws-rush-note">Normal Pace (80 BPM)</span>
-        <button id="forge-start-btn" class="px-btn primary" type="button" disabled>START FORGING (0)</button>
+        <button id="forge-dt-toggle" class="px-btn" type="button">Normal</button>
+        <span id="forge-rush-note" class="ws-rush-note">Normal Pace</span>
+        <button id="forge-start-btn" class="px-btn forge" type="button" disabled>START FORGING (0)</button>
       </div>
     </div>
   </div>
 
-  <!-- Backyard Farm Kitchen & Seed Bag Modal (0 Day Cost!) -->
+  <!-- Outdoor Furnace Kitchen & Seed Pouch Modal -->
   <div id="kitchen-modal" class="modal-backdrop hidden">
-    <div class="ws-shell ws-shell-med">
+    <div class="ws-shell ws-shell-med rpg-frame">
       <div class="ws-header">
         <div>
-          <h3>BACKYARD KITCHEN &amp; SEED POUCH (FREE)</h3>
-          <div id="kitchen-sub" class="ws-sub">Pick active planting seed, cook Shift Food Buffs &amp; check Tools!</div>
+          <h3>OUTDOOR FURNACE &amp; SEEDS</h3>
+          <div id="kitchen-sub" class="ws-sub">Select active seed &amp; cook meals for your next shift</div>
         </div>
         <button id="kitchen-close" class="px-btn" type="button">Close</button>
       </div>
@@ -270,31 +290,31 @@
     </div>
   </div>
 
-  <!-- Basement Enchanting Table & Books Modal (0 Day Cost!) -->
+  <!-- Basement Enchanting & Grindstone Modal -->
   <div id="enchant-modal" class="modal-backdrop hidden">
-    <div class="ws-shell">
+    <div class="ws-shell rpg-frame">
       <div class="ws-header">
         <div>
-          <h3>BASEMENT ENCHANTING ROOM (FREE)</h3>
-          <div id="enchant-sub" class="ws-sub">Lv 0 XP • 0 Lapis • 0/15 Bookshelves</div>
+          <h3>ENCHANTING BASEMENT</h3>
+          <div id="enchant-sub" class="ws-sub">Lv 0 • 0 Lapis • 0/15 Bookshelves</div>
         </div>
         <button id="enchant-close" class="px-btn" type="button">Close</button>
       </div>
       <div class="ws-tabs">
-        <button id="etab-table" class="ws-tab active" type="button">3-Slot Enchanting Table</button>
-        <button id="etab-books" class="ws-tab" type="button">Apply Books (<span id="etab-books-cnt">0</span>)</button>
-        <button id="etab-grindstone" class="ws-tab" type="button">Grindstone (XP/Salvage)</button>
+        <button id="etab-table" class="ws-tab active" type="button">Enchanting Table</button>
+        <button id="etab-books" class="ws-tab" type="button">Books (<span id="etab-books-cnt">0</span>)</button>
+        <button id="etab-grindstone" class="ws-tab" type="button">Grindstone</button>
       </div>
       <div id="enchant-body" class="ws-body"></div>
     </div>
   </div>
 
-  <!-- Built-In Pixel Sprite & Animation Viewer Modal -->
+  <!-- Pixel Sprite Gallery Modal -->
   <div id="sprite-viewer-modal" class="modal-backdrop hidden">
-    <div class="sv-shell">
+    <div class="sv-shell rpg-frame">
       <div class="sv-header">
-        <h3 id="sv-title">KAELA'S FORGE — PURE 16-BIT V3 RETRO PIXEL SPRITE STUDIO (433 FRAMES • 2025 REDEBUT)</h3>
-        <button id="sv-close" class="px-btn">Close</button>
+        <h3 id="sv-title">SPRITE GALLERY</h3>
+        <button id="sv-close" class="px-btn" type="button">Close</button>
       </div>
       <div class="sv-body">
         <aside id="sv-anim-list" class="sv-sidebar"></aside>
@@ -305,9 +325,9 @@
           </div>
           <canvas id="sv-canvas" width="520" height="310"></canvas>
           <div class="sv-controls">
-            <button id="sv-prev" class="px-btn">&lt; Prev</button>
-            <button id="sv-play" class="px-btn active">Pause</button>
-            <button id="sv-next" class="px-btn">Next &gt;</button>
+            <button id="sv-prev" class="px-btn" type="button">&lt; Prev</button>
+            <button id="sv-play" class="px-btn active" type="button">Pause</button>
+            <button id="sv-next" class="px-btn" type="button">Next &gt;</button>
             <label>Speed:
               <select id="sv-speed">
                 <option value="0.25">0.25x</option>
@@ -317,8 +337,7 @@
                 <option value="2">2.0x</option>
               </select>
             </label>
-            <label><input id="sv-grid" type="checkbox" /> Pixel Grid</label>
-            <span class="sv-tip" style="margin-left:auto; color: var(--muted);">Tap any frame below to inspect</span>
+            <label><input id="sv-grid" type="checkbox" /> Grid</label>
           </div>
           <canvas id="sv-strip" width="660" height="82"></canvas>
         </section>
@@ -326,19 +345,18 @@
     </div>
   </div>
 
-  <!-- How to Play Modal -->
+  <!-- Field Guide (Help) Modal -->
   <div id="help-modal" class="modal-backdrop hidden">
-    <div class="card">
-      <h2>HOW TO PLAY — BLACKSMITH LIFE</h2>
+    <div class="card rpg-frame">
+      <h2>BLACKSMITH FIELD GUIDE</h2>
       <div class="help-grid">
-        <div><b>1. Daily Cap (3/4 Active + 1/4 Sleep):</b> Mining &amp; Forging each use <b>1/4</b> of Kaela's day. Backyard Farm, Basement Enchanting/Grindstone, Anvil Repair &amp; Pemaloe Order Delivery cost <b>0</b> actions!</div>
-        <div><b>2. Missed-Beat Punishments:</b> Missing beats in Mining can chip/shatter ores (-1 to 0 yield). Missing beats in Forging can make gear <b>Defective</b> (-20% to -50% value, fixable at Anvil) or <b>Broken Scrap</b> (unsellable — salvage at Basement Grindstone for 1 ore + XP!).</div>
-        <div><b>3. Manual Pemaloe Courier Delivery &amp; Reputation:</b> Forged items go into your Chest first. Hand matching gear to the <b>Pemaloe Courier</b> in Orders to collect Coins &amp; raise your <b>Shop Reputation Rank</b> (Masterwork boosts tips &amp; VIP orders; Defective/expired orders lower Reputation!).</div>
-        <div><b>4. 4 MC Mines &amp; Spare Tools:</b> Overworld Mineshaft (Coal/Iron), <b>Badlands Gold Mesa</b> (Gold/Coal/Iron), Deepslate Caverns (Lapis/Diamond), &amp; The Nether (Quartz/Debris — needs Diamond Pickaxe!). Forge at least <b>1 spare Pickaxe</b> in Free Craft so durability breakage never traps you on Wood!</div>
-        <div><b>5. Anvil Repair &amp; Basement Grindstone (Free):</b> Use the Workshop Anvil's <b>Repair &amp; Combine</b> tab to mend durability, reforge Defective gear, or combine matching tools. Use the Basement <b>Grindstone</b> to strip enchantments for XP or salvage Broken Scrap!</div>
-        <div><b>6. Double-Time (2×), Farm &amp; Enchanting:</b> Toggle <b>2× Double-Time</b> on Mining (48 on-beat blocks) or Forging (1–8 items) for +35% XP! Farm crops in the Backyard for Food Buffs, and spend Lapis + XP Levels at the 3-slot Enchanting Table (boosted by up to 15 Bookshelves).</div>
+        <div><b>1. Workshop Rhythm:</b> Walk through Kaela's home to visit her Bed, Storage Chest, Coat Stand, Front Door, Commission Board, Ga-chan, Smithing Bay, Basement Stairs, and Farm Door.</div>
+        <div><b>2. One-Button Controls:</b> Press <b>Space</b> or click/tap on the beat to swing, pump, flip, quench, and place torches. On furnace burns and dense ore veins, <b>hold and release inside the target square</b> before it overheats!</div>
+        <div><b>3. Mining &amp; Pickaxes:</b> Wear your coat to head out. Higher-tier ores require stronger pickaxes (Diamond Pickaxe for Ancient Debris). Keep a spare Pickaxe in your chest!</div>
+        <div><b>4. Crafting &amp; Delivery:</b> Coal fuels every forge. Finished pieces go into your Chest — hand matching gear to Pemaloe at the Commission Board (or use the Order Sidebar) to pack the delivery chest and earn Coins &amp; Reputation.</div>
+        <div><b>5. Repair, Farm &amp; Enchanting:</b> Mend durability or reforge cracked gear at the Anvil, salvage broken pieces at the Basement Grindstone, grow crops outside for meal buffs, and spend Lapis + XP Levels downstairs to enchant.</div>
       </div>
-      <button id="help-close" class="px-btn primary">GOT IT!</button>
+      <button id="help-close" class="px-btn buy">GOT IT</button>
     </div>
   </div>
 

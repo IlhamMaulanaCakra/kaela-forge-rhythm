@@ -128,8 +128,13 @@ class KaelaForgeApp {
     this.settings = this.loadSettings();
     this.state = this.loadState();
     this.audio.offsetMs = this.settings.offsetMs;
+    this.audio.setBgmVolume((this.settings.bgmVol ?? 78) / 100);
+    this.audio.setSfxVolume((this.settings.sfxVol ?? 90) / 100);
+    this.seenGuides = {};
 
     // Interactive Modal & Toggle State
+    this.settingsOpen = false;
+    this._settingsPausedStage = false;
     this.ledgerOpen = false;
     this.ledgerTab = "orders"; // orders | chest | market | shop
     this.marketSubTab = "minerals"; // minerals | tools | farm | books
@@ -176,6 +181,7 @@ class KaelaForgeApp {
     const helpOpen = !document.getElementById("help-modal").classList.contains("hidden");
     return (
       this.viewer.open ||
+      this.settingsOpen ||
       helpOpen ||
       this.ledgerOpen ||
       this.mineModalOpen ||
@@ -241,10 +247,10 @@ class KaelaForgeApp {
       ledgerBtn: document.getElementById("mob-ledger-btn"),
       stations: {
         bed: document.getElementById("mob-st-bed"),
+        chest: document.getElementById("mob-st-chest"),
         capstock: document.getElementById("mob-st-capstock"),
         door: document.getElementById("mob-st-door"),
         monitor: document.getElementById("mob-st-monitor"),
-        galon: document.getElementById("mob-st-galon"),
         anvil: document.getElementById("mob-st-anvil"),
       },
       stageTitle: document.getElementById("mob-stage-title"),
@@ -255,11 +261,11 @@ class KaelaForgeApp {
       cueStrip: document.getElementById("mob-cue-strip"),
       cueText: document.getElementById("mob-cue-text"),
       holdBarWrap: document.getElementById("mob-hold-bar-wrap"),
+      holdBarTarget: document.getElementById("mob-hold-bar-target"),
       holdBarFill: document.getElementById("mob-hold-bar-fill"),
       hitBtn: document.getElementById("mob-hit-btn"),
       padMain: document.getElementById("mob-pad-main"),
       padSub: document.getElementById("mob-pad-sub"),
-      flipBtn: document.getElementById("mob-flip-btn"),
     };
   }
 
@@ -280,11 +286,10 @@ class KaelaForgeApp {
     if (m.leftBtn) m.leftBtn.classList.remove("pressed");
     if (m.rightBtn) m.rightBtn.classList.remove("pressed");
     if (m.hitBtn) m.hitBtn.classList.remove("pressed");
-    if (m.flipBtn) m.flipBtn.classList.remove("pressed");
   }
 
   loadSettings() {
-    const defaults = { practiceMode: true, oneButtonMode: true, offsetMs: 0 };
+    const defaults = { bgmVol: 78, sfxVol: 90, offsetMs: 0, orderSidebarOpen: true };
     try {
       const raw = localStorage.getItem(STORAGE_SETTINGS);
       return raw ? { ...defaults, ...JSON.parse(raw) } : defaults;
@@ -350,16 +355,16 @@ class KaelaForgeApp {
     const loadStatus = document.getElementById("splash-status");
     const startBtn = document.getElementById("btn-enter-workshop");
     try {
-      loadStatus.textContent = "Loading Kaela's 433 pure 16-bit V3 pixel frames...";
+      loadStatus.textContent = "Loading workshop...";
       await this.sprites.load("assets/sprites_v3/manifest.json", (p) => {
-        loadStatus.textContent = `Loading pure 16-bit pixel art... ${Math.round(p * 100)}%`;
+        loadStatus.textContent = `Loading workshop... ${Math.round(p * 100)}%`;
       });
       this._syncCanvasResolution();
       loadStatus.textContent = this.isCompactPortrait()
-        ? "Workshop ready! Tap below to begin."
-        : "Workshop ready! Click below (or press Space) to enter Kaela's Workshop.";
+        ? "Ready! Tap below to begin."
+        : "Ready! Click below or press Space to enter.";
       startBtn.disabled = false;
-      startBtn.textContent = "WAKE UP IN KAELA'S WORKSHOP";
+      startBtn.textContent = "ENTER WORKSHOP";
       this.ready = true;
       this.updateToolbarUI();
     } catch (err) {
@@ -663,7 +668,6 @@ class KaelaForgeApp {
     if (idx < 0) return false;
     const ord = this.state.orders[idx];
 
-    // Prefer highest-quality matching gear (Masterwork > Standard > Defective); Broken is NEVER deliverable!
     const rankOrder = { masterwork: 0, standard: 1, defective: 2 };
     const candidates = this.state.gearItems
       .map((g, gi) => ({ g, gi }))
@@ -685,14 +689,72 @@ class KaelaForgeApp {
     this.audio.playSwordComplete();
     this.updateToolbarUI();
 
-    // Close modal & play Front-Door Pemaloe Courier hand-off cameo right inside Kaela's Workshop!
+    const meta = getGearMeta(item.material, item.shape);
     this.closeAllWorkshopModals();
     this.hub.playDeliveryCameo({
-      order: ord,
-      item,
-      coins: payout.coins,
-      repDelta: payout.repDelta,
-      quality: item.quality || "standard",
+      count: 1,
+      label: `${meta.name} for ${ord.client}`,
+      totalCoins: payout.coins,
+      totalRepDelta: payout.repDelta,
+      bestQuality: item.quality || "standard",
+    });
+    return true;
+  }
+
+  /**
+   * Point 22: Bulk Deliver ALL Ready Orders in one realistic Two-Pemaloe Doorway Chest Handoff!
+   */
+  deliverAllReadyOrders() {
+    const rankOrder = { masterwork: 0, standard: 1, defective: 2 };
+    const sorted = [...this.state.orders].sort((a, b) => a.daysLeft - b.daysLeft);
+    let deliveredCount = 0;
+    let totalCoins = 0;
+    let totalRepDelta = 0;
+    let bestQualityRank = 99;
+    let bestQuality = "standard";
+    let lastLabel = "Order";
+
+    for (const ord of sorted) {
+      const candidates = this.state.gearItems
+        .map((g, gi) => ({ g, gi }))
+        .filter(({ g }) => doesGearMatchOrder(g, ord))
+        .sort((a, b) => (rankOrder[a.g.quality || "standard"] ?? 1) - (rankOrder[b.g.quality || "standard"] ?? 1));
+      if (candidates.length === 0) continue;
+
+      const picked = candidates[0];
+      const item = this.state.gearItems.splice(picked.gi, 1)[0];
+      const oIdx = this.state.orders.findIndex((o) => o.id === ord.id);
+      if (oIdx >= 0) this.state.orders.splice(oIdx, 1);
+
+      const payout = getOrderDeliveryPayout(ord, item, this.state.reputation || 0, this.state.activeBuff);
+      if (this.state.activeBuff === "coin_tip") this.state.activeBuff = null;
+      this.state.coins += payout.coins;
+      this.state.reputation = Math.max(0, Math.min(120, (this.state.reputation || 0) + payout.repDelta));
+      this.state.totalCompletedOrders++;
+
+      deliveredCount++;
+      totalCoins += payout.coins;
+      totalRepDelta += payout.repDelta;
+      const q = item.quality || "standard";
+      const qr = rankOrder[q] ?? 1;
+      if (qr < bestQualityRank) {
+        bestQualityRank = qr;
+        bestQuality = q;
+      }
+      lastLabel = `${getGearMeta(item.material, item.shape).name} for ${ord.client}`;
+    }
+
+    if (deliveredCount === 0) return false;
+    this.saveState();
+    this.audio.playSwordComplete();
+    this.updateToolbarUI();
+    this.closeAllWorkshopModals();
+    this.hub.playDeliveryCameo({
+      count: deliveredCount,
+      label: deliveredCount === 1 ? lastLabel : `${deliveredCount} Orders`,
+      totalCoins,
+      totalRepDelta,
+      bestQuality,
     });
     return true;
   }
@@ -996,6 +1058,15 @@ class KaelaForgeApp {
     return wrap;
   }
 
+  _makeOreIconEl(oreId) {
+    const info = ORES[oreId];
+    const img = document.createElement("img");
+    img.className = "ore-ico-img";
+    img.src = info ? this.sprites.getOreIconDataUrl(info.iconIdx) : "";
+    img.alt = info ? info.short : oreId;
+    return img;
+  }
+
   _qualityBadgeHtml(item) {
     const q = item?.quality || "standard";
     if (q === "masterwork") return `<span class="ws-tag gold">★ MASTERWORK</span>`;
@@ -1014,7 +1085,7 @@ class KaelaForgeApp {
     el.appendChild(txt);
     if (withCraftJump && this.getActionsLeft() > 0) {
       const btn = document.createElement("button");
-      btn.className = "px-btn active";
+      btn.className = "px-btn forge sm";
       btn.style.flexShrink = "0";
       btn.textContent = "Forge Spare";
       btn.addEventListener("click", () => {
@@ -1113,20 +1184,176 @@ class KaelaForgeApp {
     this.viewer.show();
   }
 
-  // ==================== WORKSHOP MODALS ====================
+  // ==================== WORKSHOP MODALS & SETTINGS GEAR ====================
 
   closeAllWorkshopModals() {
+    this.settingsOpen = false;
     this.ledgerOpen = false;
     this.mineModalOpen = false;
     this.forgeModalOpen = false;
     this.kitchenModalOpen = false;
     this.enchantModalOpen = false;
     this.resetConfirmArmed = false;
+    document.getElementById("settings-modal").classList.add("hidden");
     document.getElementById("ledger-modal").classList.add("hidden");
     document.getElementById("mine-modal").classList.add("hidden");
     document.getElementById("forge-modal").classList.add("hidden");
     document.getElementById("kitchen-modal").classList.add("hidden");
     document.getElementById("enchant-modal").classList.add("hidden");
+  }
+
+  openSettingsModal() {
+    this._clearTouchInputs();
+    this.closeAllWorkshopModals();
+    this._settingsPausedStage = false;
+    if (this.mode === "mining" && !this.mining.paused && !this.mining.resultShown && !this.mining.bagFullClosing) {
+      this.mining.paused = true;
+      this.audio.pauseBGM();
+      this._settingsPausedStage = true;
+    } else if (this.mode === "forge" && !this.forge.paused && !this.forge.resultShown) {
+      this.forge.paused = true;
+      this.audio.pauseBGM();
+      this._settingsPausedStage = true;
+    }
+    this.settingsOpen = true;
+    this.resetConfirmArmed = false;
+    document.getElementById("settings-modal").classList.remove("hidden");
+    this.renderSettingsModal();
+  }
+
+  closeSettingsModal() {
+    if (!this.settingsOpen) return;
+    this.settingsOpen = false;
+    this.resetConfirmArmed = false;
+    document.getElementById("settings-modal").classList.add("hidden");
+    if (this._settingsPausedStage) {
+      this._settingsPausedStage = false;
+      if (this.mode === "mining" && this.mining.paused) {
+        this.mining.paused = false;
+        this.audio.resumeBGM();
+      } else if (this.mode === "forge" && this.forge.paused) {
+        this.forge.paused = false;
+        this.audio.resumeBGM();
+      }
+    }
+  }
+
+  renderSettingsModal() {
+    const bgm = Math.round(this.settings.bgmVol ?? 78);
+    const sfx = Math.round(this.settings.sfxVol ?? 90);
+    const off = Math.round(this.settings.offsetMs ?? 0);
+    document.getElementById("set-bgm-vol").value = bgm;
+    document.getElementById("set-bgm-val").textContent = `${bgm}%`;
+    document.getElementById("set-sfx-vol").value = sfx;
+    document.getElementById("set-sfx-val").textContent = `${sfx}%`;
+    document.getElementById("set-offset-slider").value = off;
+    document.getElementById("set-offset-val").textContent = `${off >= 0 ? "+" : ""}${off} ms`;
+    const inStage = this.mode === "mining" || this.mode === "forge";
+    document.getElementById("set-return-hub").classList.toggle("hidden", !inStage);
+    const rstBtn = document.getElementById("set-reset-save");
+    rstBtn.textContent = this.resetConfirmArmed ? "Confirm Reset Save" : "Reset Save";
+  }
+
+  /**
+   * Point 10: Translucent Collapsible Order Tracker Sidebar (Hub Screen Right Edge)
+   */
+  renderOrderSidebar() {
+    const wrap = document.getElementById("order-sidebar");
+    if (!wrap) return;
+    const show = this.mode === "hub" && !this.isCompactPortrait();
+    wrap.classList.toggle("hidden", !show);
+    if (!show) return;
+
+    const isOpen = this.settings.orderSidebarOpen !== false;
+    wrap.classList.toggle("collapsed", !isOpen);
+    document.getElementById("os-toggle-arrow").textContent = isOpen ? "▾" : "▸";
+
+    const orders = [...(this.state.orders || [])].sort((a, b) => a.daysLeft - b.daysLeft);
+    const rankOrder = { masterwork: 0, standard: 1, defective: 2 };
+    const stockPool = [...(this.state.gearItems || [])];
+    const readyList = [];
+    const rowsData = orders.map((ord) => {
+      const cands = stockPool
+        .map((g, gi) => ({ g, gi }))
+        .filter(({ g }) => doesGearMatchOrder(g, ord))
+        .sort((a, b) => (rankOrder[a.g.quality || "standard"] ?? 1) - (rankOrder[b.g.quality || "standard"] ?? 1));
+      let match = null;
+      if (cands.length > 0) {
+        match = stockPool.splice(cands[0].gi, 1)[0];
+        readyList.push({ ord, match });
+      }
+      return { ord, match };
+    });
+
+    const toggleBtn = document.getElementById("order-sidebar-toggle");
+    toggleBtn.classList.toggle("has-ready", readyList.length > 0);
+    document.getElementById("os-toggle-label").textContent =
+      readyList.length > 0 ? `ORDERS (${readyList.length} READY)` : `ORDERS (${orders.length})`;
+    document.getElementById("os-head-title").textContent = `ORDERS (${orders.length}/${MAX_ORDERS})`;
+
+    const bulkBtn = document.getElementById("os-deliver-all");
+    bulkBtn.classList.toggle("hidden", readyList.length === 0);
+    if (readyList.length > 0) {
+      bulkBtn.textContent = readyList.length > 1 ? `Deliver All (${readyList.length})` : "Deliver (1)";
+    }
+
+    const listEl = document.getElementById("os-list");
+    listEl.innerHTML = "";
+    if (rowsData.length === 0) {
+      const em = document.createElement("div");
+      em.className = "os-empty";
+      em.textContent = "No active orders. Rest in Bed for new morning requests!";
+      listEl.appendChild(em);
+      return;
+    }
+
+    for (const { ord, match } of rowsData) {
+      const meta = getGearMeta(ord.material, ord.shape);
+      const afford = !match && checkCraftAffordability(this.state.inventory, this.state.gearItems, ord.material, ord.shape).canCraft;
+      const itemEl = document.createElement("div");
+      itemEl.className = `os-item${match ? " ready" : ""}${ord.daysLeft === 1 ? " urgent" : ""}`;
+
+      itemEl.appendChild(
+        this._makeGearIconEl(
+          ord.material,
+          ord.shape,
+          match ? match.quality : "standard",
+          match ? match.enchantments : (ord.requiredEnchant ? [{ id: "sharpness", level: 1 }] : []),
+          true
+        )
+      );
+
+      const info = document.createElement("div");
+      info.className = "os-item-info";
+      info.innerHTML = `
+        <div class="os-item-name" style="color:${meta.accent}">${meta.name}${ord.requiredEnchant ? " ✦" : ""}</div>
+        <div class="os-item-sub">
+          <span style="color:var(--gold)">${ord.reward}c</span>
+          <span style="color:${ord.daysLeft === 1 ? "#ff8896" : "var(--muted)"}">${ord.daysLeft}d left</span>
+        </div>`;
+      itemEl.appendChild(info);
+
+      if (match) {
+        const dBtn = document.createElement("button");
+        dBtn.className = "px-btn buy sm";
+        dBtn.textContent = "Deliver";
+        dBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.deliverOrderFromStock(ord.id, match.uid);
+        });
+        itemEl.appendChild(dBtn);
+      } else if (afford && this.getActionsLeft() > 0) {
+        const fBtn = document.createElement("button");
+        fBtn.className = "px-btn forge sm";
+        fBtn.textContent = "Forge";
+        fBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.openForgeModal(ord.id);
+        });
+        itemEl.appendChild(fBtn);
+      }
+      listEl.appendChild(itemEl);
+    }
   }
 
   openLedgerModal(tab = "orders") {
@@ -1144,7 +1371,7 @@ class KaelaForgeApp {
     if (!this.ledgerOpen) return;
     const repInfo = getReputationInfo(this.state.reputation);
     document.getElementById("ledger-summary").textContent =
-      `Day ${this.state.dayNumber} • ${this.getActionsLeft()}/${ACTIONS_PER_DAY} Act • ${this.state.coins}c • ${repInfo.title} (${repInfo.rep} Rep) • Lv ${this.state.xpLevel} XP`;
+      `Day ${this.state.dayNumber} • ${this.state.coins}c • ${repInfo.title} (${repInfo.rep} Rep) • Lv ${this.state.xpLevel}`;
     document.getElementById("tab-orders-cnt").textContent = String(this.state.orders.length);
 
     for (const [id, tabName] of [["tab-orders", "orders"], ["tab-chest", "chest"], ["tab-market", "market"], ["tab-shop", "shop"]]) {
@@ -1177,23 +1404,57 @@ class KaelaForgeApp {
         <div class="ws-card-title">
           <span style="color:${repInfo.color}">★ ${repInfo.title.toUpperCase()}</span>
           <span class="ws-tag gold">${repInfo.rep} Rep • +${Math.round(repInfo.tipBonus * 100)}% Tips</span>
-          ${repInfo.next ? `<span class="ws-tag">Next: ${repInfo.next.title} (${repInfo.next.min})</span>` : `<span class="ws-tag green">MAX RANK!</span>`}
+          ${repInfo.next ? `<span class="ws-tag">Next: ${repInfo.next.title} (${repInfo.next.min})</span>` : `<span class="ws-tag green">MAX RANK</span>`}
         </div>
-        <div class="ws-card-meta">Deliver via Pemaloe Courier (0 Day Cost): Masterwork +8 Rep • Standard +4 • Defective -5 • Expired -6</div>
+        <div class="ws-card-meta">Masterwork +8 Rep • Standard +4 Rep • Defective -5 Rep • Expired -6 Rep</div>
         <div class="ws-rep-bar"><div class="ws-rep-fill" style="width:${pct}%"></div></div>
       </div>`;
     body.appendChild(repCard);
 
+    // Point 22: Bulk Delivery Banner whenever 2+ orders are ready in Chest!
+    const rankOrder = { masterwork: 0, standard: 1, defective: 2 };
+    const sorted = [...this.state.orders].sort((a, b) => a.daysLeft - b.daysLeft);
+    const stockSim = [...this.state.gearItems];
+    let readyCount = 0;
+    let estBulkCoins = 0;
+    for (const ord of sorted) {
+      const cands = stockSim
+        .map((g, gi) => ({ g, gi }))
+        .filter(({ g }) => doesGearMatchOrder(g, ord))
+        .sort((a, b) => (rankOrder[a.g.quality || "standard"] ?? 1) - (rankOrder[b.g.quality || "standard"] ?? 1));
+      if (cands.length > 0) {
+        const it = stockSim.splice(cands[0].gi, 1)[0];
+        readyCount++;
+        estBulkCoins += getOrderDeliveryPayout(ord, it, this.state.reputation, readyCount === 1 ? this.state.activeBuff : null).coins;
+      }
+    }
+    if (readyCount >= 2) {
+      const bulkCard = document.createElement("div");
+      bulkCard.className = "ws-card ready";
+      bulkCard.innerHTML = `
+        <div class="ws-card-info">
+          <div class="ws-card-title"><span style="color:var(--emerald)">BULK SHIPMENT READY</span><span class="ws-tag green">${readyCount} Orders</span></div>
+          <div class="ws-card-meta">Pack all ready pieces into the Delivery Chest for the Pemaloe courier.</div>
+        </div>`;
+      const acts = document.createElement("div");
+      acts.className = "ws-card-actions";
+      const allBtn = document.createElement("button");
+      allBtn.className = "px-btn buy";
+      allBtn.textContent = `Deliver All (${readyCount} • +${estBulkCoins}c)`;
+      allBtn.addEventListener("click", () => this.deliverAllReadyOrders());
+      acts.appendChild(allBtn);
+      bulkCard.appendChild(acts);
+      body.appendChild(bulkCard);
+    }
+
     if (this.state.orders.length === 0) {
       const em = document.createElement("div");
       em.className = "ws-empty";
-      em.textContent = "No active orders right now! Sleep in Bed (1/4 Rest) to receive 2–4 fresh orders tomorrow morning.";
+      em.textContent = "No active orders right now. Rest in Bed to receive fresh morning commissions.";
       body.appendChild(em);
       return;
     }
 
-    const rankOrder = { masterwork: 0, standard: 1, defective: 2 };
-    const sorted = [...this.state.orders].sort((a, b) => a.daysLeft - b.daysLeft);
     for (const ord of sorted) {
       const meta = getGearMeta(ord.material, ord.shape);
       const matchingItems = this.state.gearItems
@@ -1216,27 +1477,27 @@ class KaelaForgeApp {
       );
       const info = document.createElement("div");
       info.className = "ws-card-info";
-      const enchBadge = ord.requiredEnchant ? `<span class="ws-tag" style="color:#d8a8ff;border-color:#a86cff">${ord.requiredEnchant.label}</span>` : "";
+      const enchBadge = ord.requiredEnchant ? `<span class="ws-tag violet">${ord.requiredEnchant.label}</span>` : "";
       const matchBadge = bestMatch ? this._qualityBadgeHtml(bestMatch) : "";
       info.innerHTML = `
         <div class="ws-card-title">
           <span style="color:${meta.accent}">${meta.name}</span>
           ${enchBadge}
           ${matchBadge}
-          <span class="ws-tag gold">Base ${ord.reward}c</span>
-          <span class="ws-tag ${ord.daysLeft === 1 ? "red" : "cyan"}">${ord.daysLeft === 1 ? "LAST DAY!" : `${ord.daysLeft}d left`}</span>
+          <span class="ws-tag gold">${ord.reward}c</span>
+          <span class="ws-tag ${ord.daysLeft === 1 ? "red" : "cyan"}">${ord.daysLeft === 1 ? "LAST DAY" : `${ord.daysLeft}d left`}</span>
         </div>
-        <div class="ws-card-meta">Client: ${ord.client}  •  Recipe: ${afford.costText}</div>
+        <div class="ws-card-meta">Client: ${ord.client}  •  Needs: ${afford.costText}</div>
         <div class="ws-card-meta">${
           bestMatch
             ? bestMatch.quality === "defective"
-              ? `<span class="ws-tag red">DEFECTIVE IN CHEST — ${payout.coins}c (-5 Rep) or Reforge at Anvil!</span>`
-              : `<span class="ws-tag green">READY IN CHEST — HAND TO PEMALOE COURIER (+${payout.coins}c, +${payout.repDelta} Rep)!</span>`
+              ? `<span class="ws-tag red">Defective in Chest — ${payout.coins}c or Reforge at Anvil</span>`
+              : `<span class="ws-tag green">Ready in Chest — +${payout.coins}c (+${payout.repDelta} Rep)</span>`
             : ord.requiredEnchant
-            ? `<span style="color:#d8a8ff">Forge base → Enchant in Basement → Hand to Pemaloe Courier!</span>`
+            ? `<span style="color:#d8a8ff">Forge base piece, then enchant in the Basement.</span>`
             : afford.canCraft
-            ? `<span class="ws-tag green">ORES &amp; COAL READY — FORGE AT ANVIL THEN DELIVER!</span>`
-            : `Missing ores/Coal — Mine or buy in Market!`
+            ? `<span class="ws-tag green">Materials ready to forge</span>`
+            : `Gather missing ores or check the Market.`
         }</div>`;
       lead.append(iconEl, info);
 
@@ -1244,22 +1505,22 @@ class KaelaForgeApp {
       acts.className = "ws-card-actions";
       if (bestMatch) {
         const delBtn = document.createElement("button");
-        delBtn.className = "px-btn primary";
-        delBtn.textContent = `Pemaloe Deliver (+${payout.coins}c)`;
+        delBtn.className = "px-btn buy";
+        delBtn.textContent = `Deliver (+${payout.coins}c)`;
         delBtn.addEventListener("click", () => {
           this.deliverOrderFromStock(ord.id, bestMatch.uid);
         });
         acts.appendChild(delBtn);
       } else if (afford.canCraft && this.getActionsLeft() > 0) {
         const qBtn = document.createElement("button");
-        qBtn.className = "px-btn active";
-        qBtn.textContent = ord.requiredEnchant ? "Craft Base" : "Forge at Anvil";
+        qBtn.className = "px-btn forge";
+        qBtn.textContent = ord.requiredEnchant ? "Forge Base" : "Forge";
         qBtn.addEventListener("click", () => this.openForgeModal(ord.id));
         acts.appendChild(qBtn);
       }
 
       const decBtn = document.createElement("button");
-      decBtn.className = "px-btn";
+      decBtn.className = "px-btn danger sm";
       decBtn.textContent = "Decline";
       decBtn.disabled = this.state.declinesLeftToday <= 0;
       decBtn.addEventListener("click", () => {
@@ -1324,8 +1585,16 @@ class KaelaForgeApp {
       const qty = this.state.inventory[oreId] || 0;
       const tile = document.createElement("div");
       tile.className = "ws-ore-tile";
-      tile.innerHTML = `<div><div style="color:${info.color};font-weight:bold;font-size:12px;">${info.name}</div><div class="ws-card-meta">In Chest: <b style="color:#fff">${qty}</b></div></div>
-        <span class="ws-tag">Sell ${info.sellCoins}c</span>`;
+      const lead = document.createElement("div");
+      lead.className = "ws-card-lead";
+      lead.appendChild(this._makeOreIconEl(oreId));
+      const txt = document.createElement("div");
+      txt.innerHTML = `<div style="color:${info.color};font-weight:700;font-size:12.5px;">${info.name}</div><div class="ws-card-meta">Owned: <b style="color:#fff">${qty}</b></div>`;
+      lead.appendChild(txt);
+      const tag = document.createElement("span");
+      tag.className = "ws-tag gold";
+      tag.textContent = `${info.sellCoins}c`;
+      tile.append(lead, tag);
       grid.appendChild(tile);
     }
     body.appendChild(grid);
@@ -1372,7 +1641,7 @@ class KaelaForgeApp {
         acts.className = "ws-card-actions";
         if (isBroken) {
           const grBtn = document.createElement("button");
-          grBtn.className = "px-btn active";
+          grBtn.className = "px-btn enchant sm";
           grBtn.textContent = "Grindstone →";
           grBtn.addEventListener("click", () => {
             this.closeAllWorkshopModals();
@@ -1380,7 +1649,7 @@ class KaelaForgeApp {
             this.openEnchantModal("grindstone");
           });
           const dsBtn = document.createElement("button");
-          dsBtn.className = "px-btn";
+          dsBtn.className = "px-btn danger sm";
           dsBtn.textContent = "Discard";
           dsBtn.addEventListener("click", () => {
             if (this.discardBrokenItem(g.uid)) this.renderLedgerModal();
@@ -1389,7 +1658,7 @@ class KaelaForgeApp {
         } else {
           if (["pickaxe", "hoe", "shovel"].includes(g.shape)) {
             const eqBtn = document.createElement("button");
-            eqBtn.className = "px-btn active";
+            eqBtn.className = "px-btn buy sm";
             eqBtn.textContent = "Equip";
             eqBtn.addEventListener("click", () => {
               if (this.equipFromStock(g.uid)) this.renderLedgerModal();
@@ -1397,7 +1666,7 @@ class KaelaForgeApp {
             acts.appendChild(eqBtn);
           }
           const slBtn = document.createElement("button");
-          slBtn.className = "px-btn";
+          slBtn.className = "px-btn sell sm";
           slBtn.textContent = `Sell (+${sellP}c)`;
           slBtn.addEventListener("click", () => {
             if (this.sellGearItem(g.uid)) this.renderLedgerModal();
@@ -1431,30 +1700,34 @@ class KaelaForgeApp {
         const qty = this.state.inventory[oreId] || 0;
         const card = document.createElement("div");
         card.className = "ws-card";
-        card.innerHTML = `
-          <div class="ws-card-info">
-            <div class="ws-card-title"><span style="color:${info.color}">${info.name}</span><span class="ws-tag">Owned: ${qty}</span></div>
-            <div class="ws-card-meta">Buy: <b style="color:var(--gold)">${info.buyCoins}c</b> • Sell: <b style="color:#7ef2a6">${info.sellCoins}c</b></div>
-          </div>`;
+        const lead = document.createElement("div");
+        lead.className = "ws-card-lead";
+        lead.appendChild(this._makeOreIconEl(oreId));
+        const infoEl = document.createElement("div");
+        infoEl.className = "ws-card-info";
+        infoEl.innerHTML = `
+          <div class="ws-card-title"><span style="color:${info.color}">${info.name}</span><span class="ws-tag">Owned: ${qty}</span></div>
+          <div class="ws-card-meta">Buy: <b style="color:var(--emerald)">${info.buyCoins}c</b> • Sell: <b style="color:var(--gold)">${info.sellCoins}c</b></div>`;
+        lead.appendChild(infoEl);
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
         const buy1 = document.createElement("button");
-        buy1.className = "px-btn";
+        buy1.className = "px-btn buy sm";
         buy1.disabled = this.state.coins < info.buyCoins;
         buy1.textContent = `Buy 1 (${info.buyCoins}c)`;
         buy1.addEventListener("click", () => { if (this.buyOre(oreId, 1)) this.renderLedgerModal(); });
         const sell1 = document.createElement("button");
-        sell1.className = "px-btn";
+        sell1.className = "px-btn sell sm";
         sell1.disabled = qty <= 0;
         sell1.textContent = `Sell 1 (+${info.sellCoins}c)`;
         sell1.addEventListener("click", () => { if (this.sellOre(oreId, 1)) this.renderLedgerModal(); });
         const sellAll = document.createElement("button");
-        sellAll.className = "px-btn";
+        sellAll.className = "px-btn sell sm";
         sellAll.disabled = qty <= 0;
         sellAll.textContent = qty > 0 ? `Sell All (+${qty * info.sellCoins}c)` : "Sell All";
         sellAll.addEventListener("click", () => { if (this.sellOre(oreId, qty)) this.renderLedgerModal(); });
         acts.append(buy1, sell1, sellAll);
-        card.appendChild(acts);
+        card.append(lead, acts);
         body.appendChild(card);
       }
       return;
@@ -1487,7 +1760,7 @@ class KaelaForgeApp {
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
         const bBtn = document.createElement("button");
-        bBtn.className = "px-btn primary";
+        bBtn.className = "px-btn buy";
         bBtn.disabled = this.state.coins < price;
         bBtn.textContent = `Buy (${price}c)`;
         bBtn.addEventListener("click", () => { if (this.buyMarketTool(mat, shp)) this.renderLedgerModal(); });
@@ -1518,7 +1791,7 @@ class KaelaForgeApp {
           const acts = document.createElement("div");
           acts.className = "ws-card-actions";
           const sBtn = document.createElement("button");
-          sBtn.className = "px-btn active";
+          sBtn.className = "px-btn sell";
           sBtn.textContent = `Sell (+${sellP}c)`;
           sBtn.addEventListener("click", () => { if (this.sellGearItem(g.uid)) this.renderLedgerModal(); });
           acts.appendChild(sBtn);
@@ -1548,12 +1821,12 @@ class KaelaForgeApp {
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
         const b1 = document.createElement("button");
-        b1.className = "px-btn";
+        b1.className = "px-btn buy sm";
         b1.disabled = this.state.coins < def.seedBuy;
         b1.textContent = `Buy Seed (${def.seedBuy}c)`;
         b1.addEventListener("click", () => { if (this.buySeed(cid, 1)) this.renderLedgerModal(); });
         const sAll = document.createElement("button");
-        sAll.className = "px-btn";
+        sAll.className = "px-btn sell sm";
         sAll.disabled = cQty <= 0;
         sAll.textContent = cQty > 0 ? `Sell Crops (+${cQty * def.cropSell}c)` : "No Crops";
         sAll.addEventListener("click", () => { if (this.sellCrop(cid, cQty)) this.renderLedgerModal(); });
@@ -1579,19 +1852,19 @@ class KaelaForgeApp {
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
         const bBtn = document.createElement("button");
-        bBtn.className = "px-btn";
+        bBtn.className = "px-btn buy sm";
         bBtn.disabled = this.state.coins < f.buyCoins;
         bBtn.textContent = `Buy (${f.buyCoins}c)`;
         bBtn.addEventListener("click", () => { if (this.buyFood(fid)) this.renderLedgerModal(); });
         const sBtn = document.createElement("button");
-        sBtn.className = "px-btn";
+        sBtn.className = "px-btn sell sm";
         sBtn.disabled = qty <= 0;
         sBtn.textContent = `Sell (+${f.sellCoins}c)`;
         sBtn.addEventListener("click", () => { if (this.sellFood(fid)) this.renderLedgerModal(); });
         const eBtn = document.createElement("button");
-        eBtn.className = "px-btn active";
+        eBtn.className = "px-btn forge sm";
         eBtn.disabled = qty <= 0;
-        eBtn.textContent = "Eat Buff";
+        eBtn.textContent = "Eat Meal";
         eBtn.addEventListener("click", () => { if (this.eatFoodBuff(fid)) this.renderLedgerModal(); });
         acts.append(bBtn, sBtn, eBtn);
         card.appendChild(acts);
@@ -1623,7 +1896,7 @@ class KaelaForgeApp {
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
         const buyBtn = document.createElement("button");
-        buyBtn.className = "px-btn primary";
+        buyBtn.className = "px-btn buy";
         buyBtn.disabled = this.state.coins < bk.price;
         buyBtn.textContent = `Buy (${bk.price}c)`;
         buyBtn.addEventListener("click", () => { if (this.buyMarketBook(bk.bookId)) this.renderLedgerModal(); });
@@ -1651,7 +1924,7 @@ class KaelaForgeApp {
     bagAct.className = "ws-card-actions";
     if (nextBag) {
       const btn = document.createElement("button");
-      btn.className = "px-btn primary";
+      btn.className = "px-btn buy";
       btn.disabled = this.state.coins < nextBag.cost;
       btn.textContent = `Buy (${nextBag.cost}c)`;
       btn.addEventListener("click", () => { if (this.buyBackpackUpgrade()) this.renderLedgerModal(); });
@@ -1676,7 +1949,7 @@ class KaelaForgeApp {
     wsAct.className = "ws-card-actions";
     if (nextWs) {
       const btn = document.createElement("button");
-      btn.className = "px-btn primary";
+      btn.className = "px-btn buy";
       btn.disabled = this.state.coins < nextWs.cost;
       btn.textContent = `Buy (${nextWs.cost}c)`;
       btn.addEventListener("click", () => { if (this.buyWorkshopUpgrade()) this.renderLedgerModal(); });
@@ -1699,7 +1972,7 @@ class KaelaForgeApp {
     shAct.className = "ws-card-actions";
     if (shelves < BOOKSHELF_MAX) {
       const btn = document.createElement("button");
-      btn.className = "px-btn primary";
+      btn.className = "px-btn buy";
       btn.disabled = this.state.coins < BOOKSHELF_COST;
       btn.textContent = `+1 Shelf (${BOOKSHELF_COST}c)`;
       btn.addEventListener("click", () => { if (this.buyBookshelf()) this.renderLedgerModal(); });
@@ -1711,22 +1984,10 @@ class KaelaForgeApp {
     const footerRow = document.createElement("div");
     footerRow.className = "ws-danger-row";
     footerRow.innerHTML = `<span>Orders Completed: <b style="color:var(--gold)">${this.state.totalCompletedOrders}</b> • Best Score: <b>${this.state.bestScore}</b></span>`;
-    const rstBtn = document.createElement("button");
-    rstBtn.className = "px-btn";
-    rstBtn.textContent = this.resetConfirmArmed ? "Tap Again to Confirm Reset" : "New Game (Reset)";
-    rstBtn.addEventListener("click", () => {
-      if (!this.resetConfirmArmed) {
-        this.resetConfirmArmed = true;
-        this.renderLedgerModal();
-      } else {
-        this.resetSaveState();
-      }
-    });
-    footerRow.appendChild(rstBtn);
     body.appendChild(footerRow);
   }
 
-  // ==================== MINE PICKER MODAL (WITH 2× DOUBLE-TIME!) ====================
+  // ==================== MINE EXPEDITION PICKER MODAL ====================
 
   openMineModal() {
     if (this.mode !== "hub" || this.getActionsLeft() <= 0) return;
@@ -1744,16 +2005,13 @@ class KaelaForgeApp {
     const pMeta = getGearMeta(pick.material, "pickaxe");
     const ench = formatEnchantList(pick.enchantments);
 
-    document.getElementById("mine-modal-sub").textContent =
-      `Choose 1 Mine (1/4 Day) • Backpack: ${cap} ores (auto-ends gracefully when full!)`;
+    document.getElementById("mine-modal-sub").textContent = `Satchel Capacity: ${cap} ores`;
     document.getElementById("mine-pick-info").innerHTML =
-      `Equipped: <b style="color:${pMeta.accent}">${pMeta.name}</b> (${pick.durability}/${pick.maxDurability}d)${ench ? ` • <span style="color:#d8a8ff">${ench}</span>` : ""}`;
+      `Equipped: <b style="color:${pMeta.accent}">${pMeta.name}</b> (${pick.durability}/${pick.maxDurability})${ench ? ` • <span style="color:#d8a8ff">${ench}</span>` : ""}`;
 
     const dtBtn = document.getElementById("mine-dt-toggle");
-    dtBtn.classList.toggle("active", this.mineDoubleTime);
-    dtBtn.textContent = this.mineDoubleTime
-      ? "⚡ Pace: 2× DOUBLE-TIME (48 Blocks • +35% XP)"
-      : "Pace: Normal (25 Blocks)";
+    dtBtn.className = this.mineDoubleTime ? "px-btn forge" : "px-btn";
+    dtBtn.textContent = this.mineDoubleTime ? "Hurry" : "Normal";
 
     const list = document.getElementById("mine-list");
     list.innerHTML = "";
@@ -1768,9 +2026,9 @@ class KaelaForgeApp {
 
       const tierWarn =
         mine.id === "nether" && TOOL_STATS[pick.material].harvestLevel < 3
-          ? `<div class="ws-card-meta" style="color:#ff8896">⚠ ${pMeta.name} cannot harvest Ancient Debris! Craft or buy a Diamond Pickaxe first.</div>`
+          ? `<div class="ws-card-meta" style="color:#ff8896">⚠ ${pMeta.name} cannot mine Ancient Debris — Diamond Pickaxe needed.</div>`
           : mine.id === "deepslate" && TOOL_STATS[pick.material].harvestLevel < 2
-          ? `<div class="ws-card-meta" style="color:#ff8896">⚠ ${pMeta.name} cannot harvest Diamonds! Equip an Iron or Diamond Pickaxe.</div>`
+          ? `<div class="ws-card-meta" style="color:#ff8896">⚠ ${pMeta.name} cannot mine Diamonds — Iron or Diamond Pickaxe needed.</div>`
           : "";
 
       card.innerHTML = `
@@ -1780,16 +2038,16 @@ class KaelaForgeApp {
           ${tierWarn}
           <div class="ws-card-meta" style="color:${matchingOrders.length > 0 ? "#7ef2a6" : "var(--muted)"}">${
             matchingOrders.length > 0
-              ? `Matches ${matchingOrders.length} active order${matchingOrders.length === 1 ? "" : "s"}`
-              : "Stockpile ores, Lapis & MC XP!"
+              ? `Supplies ${matchingOrders.length} active order${matchingOrders.length === 1 ? "" : "s"}`
+              : mine.dropsLabel
           }</div>
         </div>`;
 
       const acts = document.createElement("div");
       acts.className = "ws-card-actions";
       const goBtn = document.createElement("button");
-      goBtn.className = "px-btn primary";
-      goBtn.textContent = this.mineDoubleTime ? "Enter 2× Mine →" : "Enter Mine →";
+      goBtn.className = "px-btn buy";
+      goBtn.textContent = "Enter Mine →";
       goBtn.addEventListener("click", () => {
         const dtMode = this.mineDoubleTime;
         this.closeAllWorkshopModals();
@@ -1882,7 +2140,7 @@ class KaelaForgeApp {
     const { inv, gear } = this._computeSimulatedResources();
 
     document.getElementById("forge-modal-sub").textContent =
-      `Coal Fuel Required (1 Iron/Gold, 2 Diamond/Netherite) • Queue 1–${maxSlots} gear in order!`;
+      `Coal fuels the furnace • Queue up to ${maxSlots} pieces in order`;
 
     const oreBar = document.getElementById("forge-ore-bar");
     oreBar.innerHTML = "";
@@ -1890,7 +2148,10 @@ class KaelaForgeApp {
       const info = ORES[oreId];
       const chip = document.createElement("span");
       chip.className = "ws-ore-chip";
-      chip.innerHTML = `<span style="color:${info.color}">${info.short}:</span> <b>${inv[oreId] || 0}</b>`;
+      chip.appendChild(this._makeOreIconEl(oreId));
+      const lbl = document.createElement("span");
+      lbl.innerHTML = `<span style="color:${info.color}">${info.short}:</span> <b>${inv[oreId] || 0}</b>`;
+      chip.appendChild(lbl);
       oreBar.appendChild(chip);
     }
 
@@ -1967,7 +2228,7 @@ class KaelaForgeApp {
     if (tired) {
       const warn = document.createElement("div");
       warn.className = "ws-advice-banner urgent";
-      warn.textContent = "3/4 Daily Actions Used! Sleep in Bed before starting another Forge Shift — Anvil Repair & Combine is still Free!";
+      warn.textContent = "Time to rest! Sleep in Bed before starting another forging session (Repair & Combine is always open).";
       body.appendChild(warn);
     }
 
@@ -2069,17 +2330,17 @@ class KaelaForgeApp {
     const count = this.draftForgeQueue.length;
     const isRush = this.forgeDoubleTime || count > 4;
     const dtBtn = document.getElementById("forge-dt-toggle");
-    dtBtn.classList.toggle("active", isRush);
+    dtBtn.className = isRush ? "px-btn forge" : "px-btn";
     dtBtn.disabled = count > 4;
-    dtBtn.textContent = isRush ? "⚡ 2× DOUBLE-TIME" : "Pace: Normal";
+    dtBtn.textContent = isRush ? "Hurry" : "Normal";
 
     const rushNote = document.getElementById("forge-rush-note");
     rushNote.textContent =
       count === 0
-        ? "Pick at least 1 gear piece"
+        ? "Queue at least 1 piece"
         : isRush
-        ? `⚡ 2× RUSH (+35% XP!)`
-        : `Normal Flow (${count} gear • 80 BPM)`;
+        ? "Hurry Pace (+35% XP)"
+        : "Normal Pace";
     rushNote.classList.toggle("rush", isRush);
 
     const startBtn = document.getElementById("forge-start-btn");
@@ -2090,7 +2351,7 @@ class KaelaForgeApp {
   _renderAnvilRepairTab(body) {
     const hdr = document.createElement("div");
     hdr.className = "ws-card-meta";
-    hdr.innerHTML = `<b>ANVIL ORE REPAIR &amp; DEFECT REFORGE (0 DAY COST)</b> — XP Level: <b style="color:#8cff84">Lv ${this.state.xpLevel}</b>`;
+    hdr.innerHTML = `<b>ANVIL REPAIR &amp; REFORGE</b> — Current Level: <b style="color:#8cff84">Lv ${this.state.xpLevel}</b>`;
     body.appendChild(hdr);
 
     const all = this._getAllEnchantableItems();
@@ -2221,7 +2482,7 @@ class KaelaForgeApp {
     const sh = this.getEquippedTool("shovel");
     const ho = this.getEquippedTool("hoe");
     document.getElementById("kitchen-sub").textContent =
-      `Shovel: ${TOOL_STATS[sh.material].name} (${sh.durability}/${sh.maxDurability}) • Hoe: ${TOOL_STATS[ho.material].name} (${ho.durability}/${ho.maxDurability}) • 0 Day Cost!`;
+      `Shovel: ${TOOL_STATS[sh.material].name} (${sh.durability}/${sh.maxDurability}) • Hoe: ${TOOL_STATS[ho.material].name} (${ho.durability}/${ho.maxDurability})`;
 
     const body = document.getElementById("kitchen-body");
     body.innerHTML = "";
@@ -2291,14 +2552,14 @@ class KaelaForgeApp {
       const acts = document.createElement("div");
       acts.className = "ws-card-actions";
       const cookBtn = document.createElement("button");
-      cookBtn.className = "px-btn" + (canCook ? " active" : "");
+      cookBtn.className = "px-btn forge sm";
       cookBtn.disabled = !canCook;
-      cookBtn.textContent = "Cook (+2 XP)";
+      cookBtn.textContent = "Cook";
       cookBtn.addEventListener("click", () => { if (this.cookFood(fid)) this.renderKitchenModal(); });
       const eatBtn = document.createElement("button");
-      eatBtn.className = "px-btn primary";
+      eatBtn.className = "px-btn buy sm";
       eatBtn.disabled = owned <= 0;
-      eatBtn.textContent = this.state.activeBuff === f.buffId ? "Active ✓" : "Eat for Next Shift";
+      eatBtn.textContent = this.state.activeBuff === f.buffId ? "Active ✓" : "Eat Meal";
       eatBtn.addEventListener("click", () => { if (this.eatFoodBuff(fid)) this.renderKitchenModal(); });
       acts.append(cookBtn, eatBtn);
       card.appendChild(acts);
@@ -2327,9 +2588,8 @@ class KaelaForgeApp {
 
   renderEnchantModal() {
     if (!this.enchantModalOpen) return;
-    const needXp = xpForNextLevel(this.state.xpLevel);
     document.getElementById("enchant-sub").textContent =
-      `XP Level ${this.state.xpLevel} (${this.state.xpPoints}/${needXp}) • Lapis: ${this.state.inventory.lapis || 0} • Bookshelves: ${this.state.bookshelves}/${BOOKSHELF_MAX}`;
+      `Lv ${this.state.xpLevel} • Lapis: ${this.state.inventory.lapis || 0} • Bookshelves: ${this.state.bookshelves}/${BOOKSHELF_MAX}`;
     document.getElementById("etab-books-cnt").textContent = String(this.state.books.length);
     document.getElementById("etab-table").classList.toggle("active", this.enchantTab === "table");
     document.getElementById("etab-books").classList.toggle("active", this.enchantTab === "books");
@@ -2338,23 +2598,23 @@ class KaelaForgeApp {
     const body = document.getElementById("enchant-body");
     body.innerHTML = "";
 
-    // XP Bar + Quick Buy Bookshelf Card!
+    // Point 13: Show XP Level only (no XP bar outside Mining!) + Quick Buy Bookshelf
     const topCard = document.createElement("div");
     topCard.className = "ws-card";
     topCard.innerHTML = `
       <div class="ws-card-info">
         <div class="ws-card-title">
-          <span style="color:#8cff84">MINECRAFT XP: LEVEL ${this.state.xpLevel}</span>
-          <span class="ws-tag" style="color:#6aa6ff">Lapis: ${this.state.inventory.lapis || 0}</span>
-          <span class="ws-tag">Bookshelves: ${this.state.bookshelves}/${BOOKSHELF_MAX}</span>
+          <span style="color:#8cff84">LEVEL ${this.state.xpLevel}</span>
+          <span class="ws-tag cyan">Lapis: ${this.state.inventory.lapis || 0}</span>
+          <span class="ws-tag violet">Bookshelves: ${this.state.bookshelves}/${BOOKSHELF_MAX}</span>
         </div>
-        <div class="ws-xp-bar"><div class="ws-xp-fill" style="width:${Math.min(100, Math.round((this.state.xpPoints / Math.max(1, needXp)) * 100))}%"></div></div>
+        <div class="ws-card-meta">More Bookshelves unlock stronger Table enchantments downstairs.</div>
       </div>`;
     if (this.state.bookshelves < BOOKSHELF_MAX) {
       const acts = document.createElement("div");
       acts.className = "ws-card-actions";
       const shBtn = document.createElement("button");
-      shBtn.className = "px-btn active";
+      shBtn.className = "px-btn buy";
       shBtn.disabled = this.state.coins < BOOKSHELF_COST;
       shBtn.textContent = `+1 Bookshelf (${BOOKSHELF_COST}c)`;
       shBtn.addEventListener("click", () => { if (this.buyBookshelf()) this.renderEnchantModal(); });
@@ -2431,9 +2691,9 @@ class KaelaForgeApp {
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
         const encBtn = document.createElement("button");
-        encBtn.className = "px-btn primary";
+        encBtn.className = "px-btn enchant";
         encBtn.disabled = !can;
-        encBtn.textContent = "Enchant!";
+        encBtn.textContent = "Enchant";
         encBtn.addEventListener("click", () => {
           if (this.performTableEnchant(target.uid, off.slot)) this.renderEnchantModal();
         });
@@ -2518,7 +2778,7 @@ class KaelaForgeApp {
       const acts = document.createElement("div");
       acts.className = "ws-card-actions";
       const apBtn = document.createElement("button");
-      apBtn.className = "px-btn primary";
+      apBtn.className = "px-btn enchant";
       apBtn.disabled = !can;
       apBtn.textContent = `Apply (-${selBook.applyXpCost} Lv)`;
       apBtn.addEventListener("click", () => {
@@ -2561,7 +2821,7 @@ class KaelaForgeApp {
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
         const sBtn = document.createElement("button");
-        sBtn.className = "px-btn primary";
+        sBtn.className = "px-btn forge";
         sBtn.textContent = `Salvage (+1 ${oreLabel})`;
         sBtn.addEventListener("click", () => { if (this.grindstoneSalvageBroken(b.uid)) this.renderEnchantModal(); });
         acts.appendChild(sBtn);
@@ -2602,7 +2862,7 @@ class KaelaForgeApp {
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
         const gBtn = document.createElement("button");
-        gBtn.className = "px-btn active";
+        gBtn.className = "px-btn enchant";
         gBtn.textContent = `Disenchant (+${xpGain} XP)`;
         gBtn.addEventListener("click", () => { if (this.grindstoneDisenchant(g.uid)) this.renderEnchantModal(); });
         acts.appendChild(gBtn);
@@ -2612,48 +2872,19 @@ class KaelaForgeApp {
     }
   }
 
-  // ==================== TOOLBAR, PAUSE & RESULTS UI ====================
+  // ==================== HUD, SETTINGS GEAR, SIDEBAR, PAUSE & RESULTS UI ====================
 
   updateToolbarUI() {
     const compact = this.isCompactPortrait();
 
-    const pBtn = document.getElementById("btn-practice");
-    pBtn.textContent = `Prac:${this.settings.practiceMode ? "ON" : "OFF"}`;
-    pBtn.classList.toggle("active", this.settings.practiceMode);
-
-    const oBtn = document.getElementById("btn-onebtn");
-    oBtn.textContent = this.settings.oneButtonMode ? "1-Btn" : "2-Btn";
-    oBtn.classList.toggle("active", this.settings.oneButtonMode);
-
-    const roomNav = document.getElementById("room-nav-desktop");
-    roomNav.classList.toggle("hidden", this.mode !== "hub");
-    document.getElementById("btn-room-workshop").classList.toggle("active", this.hub.room === "workshop");
-    document.getElementById("btn-room-farm").classList.toggle("active", this.hub.room === "farm");
-    document.getElementById("btn-room-basement").classList.toggle("active", this.hub.room === "basement");
-
-    const lBtn = document.getElementById("btn-ledger");
-    lBtn.classList.toggle("hidden", this.mode !== "hub");
-    lBtn.textContent = `Orders (${this.state.orders.length}/8)`;
-
-    const wBtn = document.getElementById("btn-workshop");
-    wBtn.textContent = compact ? "Hub" : "Workshop";
-    wBtn.classList.toggle("hidden", this.mode !== "forge" && this.mode !== "mining");
-
-    const sBtn = document.getElementById("btn-sprites");
-    sBtn.textContent = compact ? "Sprites" : "Sprites (V)";
-
-    const hBtn = document.getElementById("btn-help");
-    hBtn.textContent = compact ? "?" : "Help";
+    const gearBtn = document.getElementById("btn-settings");
+    if (gearBtn) gearBtn.classList.toggle("hidden", this.mode === "splash");
 
     const resumeBtn = document.getElementById("pause-resume");
     if (resumeBtn) resumeBtn.textContent = compact ? "Resume" : "Resume (ESC)";
 
-    const bestEl = document.getElementById("hud-best");
-    const phase = getDayPhaseMeta(this.state.slotsUsed);
-    bestEl.textContent = `D${this.state.dayNumber} ${phase.label} • ${this.getActionsLeft()}/${ACTIONS_PER_DAY} Act • ${this.state.coins}c • Lv${this.state.xpLevel}`;
-
-    document.getElementById("offset-slider").value = this.settings.offsetMs;
-    document.getElementById("offset-val").textContent = `${this.settings.offsetMs >= 0 ? "+" : ""}${this.settings.offsetMs} ms`;
+    this.renderOrderSidebar();
+    if (this.settingsOpen) this.renderSettingsModal();
   }
 
   updatePauseUI(paused) {
@@ -2686,24 +2917,24 @@ class KaelaForgeApp {
 
     const slotsLeft = this.getActionsLeft();
     if (hubBtn) {
-      hubBtn.textContent = slotsLeft <= 0 ? "Back to Workshop (Bedtime!)" : `Back to Workshop (${slotsLeft} Act Left)`;
+      hubBtn.textContent = slotsLeft <= 0 ? "Back to Workshop (Rest)" : "Back to Workshop";
     }
 
-    document.getElementById("res-xp").textContent = `+${summary.xpGained || 0} XP`;
+    document.getElementById("res-xp").textContent = `Lv ${this.state.xpLevel} (+${summary.xpGained || 0})`;
 
     if (isMining) {
       titleEl.textContent = summary.endedByFullBag
-        ? "BACKPACK FULL — HAUL SECURED!"
-        : `${summary.doubleTime ? "2× " : ""}${summary.mineName.toUpperCase()} DONE!`;
-      statLabelEl.textContent = "Backpack";
+        ? "SATCHEL FULL!"
+        : `${summary.doubleTime ? "HURRY • " : ""}${summary.mineName.toUpperCase()}`;
+      statLabelEl.textContent = "Satchel";
       document.getElementById("res-swords").textContent = `${summary.bagCount} / ${summary.bagCapacity}`;
       const quip = summary.endedByFullBag
-        ? "Packed to the brim! Returned home early with every single slot full!"
+        ? "Packed to the brim! Returned home with every slot filled."
         : summary.rank === "S"
-        ? "EZGGWP! Stored every ore & XP safely in Kaela's Workshop!"
+        ? "Clean expedition! Every ore is stored safely in your chest."
         : summary.rank === "A"
-        ? "Solid mining haul! Head home to check Orders or Enchanting."
-        : "Back from the tunnels! Watch dark corners & upgrade your Pickaxe!";
+        ? "Solid mining haul! Head back to the forge or cellar."
+        : "Back from the tunnels! Watch the dark corners and keep a spare pickaxe.";
       document.getElementById("res-quip").textContent = quip;
 
       for (const oreId of ["debris", "diamond", "lapis", "gold", "iron", "quartz", "coal"]) {
@@ -2711,43 +2942,48 @@ class KaelaForgeApp {
         if (cnt <= 0) continue;
         const row = document.createElement("div");
         row.className = "res-detail-row ok";
-        row.innerHTML = `<span style="color:${ORES[oreId].color}">${ORES[oreId].name}</span><b>+${cnt}</b>`;
+        const left = document.createElement("span");
+        left.style.display = "inline-flex";
+        left.style.alignItems = "center";
+        left.style.gap = "6px";
+        left.appendChild(this._makeOreIconEl(oreId));
+        const nm = document.createElement("span");
+        nm.style.color = ORES[oreId].color;
+        nm.textContent = ORES[oreId].name;
+        left.appendChild(nm);
+        const right = document.createElement("b");
+        right.textContent = `+${cnt}`;
+        row.append(left, right);
         detailsEl.appendChild(row);
       }
       if (detailsEl.children.length === 0) {
         const row = document.createElement("div");
         row.className = "res-detail-row warn";
-        row.textContent = "Tough MC cave RNG (or missed ore breaks) — 0 ores stored!";
+        row.textContent = "No ores gathered this outing.";
         detailsEl.appendChild(row);
       }
       if (summary.pickaxeBroke) {
         const row = document.createElement("div");
         row.className = "res-detail-row fail";
-        row.textContent = "Your Pickaxe broke! Craft or buy a new Pickaxe (using Wooden Backup).";
-        detailsEl.appendChild(row);
-      }
-      if (summary.chippedOresLost > 0) {
-        const row = document.createElement("div");
-        row.className = "res-detail-row warn";
-        row.textContent = `⚠ Missed beats chipped/shattered ${summary.chippedOresLost} ore(s)!`;
+        row.textContent = "Your Pickaxe broke! Equip or craft a replacement.";
         detailsEl.appendChild(row);
       }
       if (summary.blockedByTierCount > 0) {
         const row = document.createElement("div");
         row.className = "res-detail-row warn";
-        row.textContent = `${summary.blockedByTierCount} rare ore block(s) needed a higher-tier Pickaxe!`;
+        row.textContent = `${summary.blockedByTierCount} ore vein(s) needed a higher-tier Pickaxe!`;
         detailsEl.appendChild(row);
       }
     } else {
-      titleEl.textContent = summary.isRush ? "2× RUSH FORGE COMPLETE!" : "FORGE SHIFT COMPLETE!";
-      statLabelEl.textContent = "Stored in Chest";
-      document.getElementById("res-swords").textContent = `${summary.forgedCount} / ${summary.targetCount} Intact`;
+      titleEl.textContent = summary.isRush ? "HURRY FORGE COMPLETE" : "FORGE COMPLETE";
+      statLabelEl.textContent = "Forged";
+      document.getElementById("res-swords").textContent = `${summary.forgedCount} / ${summary.targetCount}`;
       const quip =
         summary.brokenCount === summary.targetCount
-          ? "Ouch! Gear shattered — salvage Broken Scrap at the Basement Grindstone!"
+          ? "Shattered on the anvil — salvage scrap at the Basement Grindstone."
           : summary.rank === "S"
-          ? "★ MASTERWORK! Hand to Pemaloe Courier in Orders to collect Coins & +8 Rep!"
-          : "Stored in Workshop Chest! Deliver matching gear via Pemaloe Courier for Coins!";
+          ? "Masterwork craft! Deliver via the Order Sidebar or Commission Board."
+          : "Stored in your Chest! Ready to deliver or sell at the Market.";
       document.getElementById("res-quip").textContent = quip;
 
       for (const out of summary.itemOutcomes || []) {
@@ -2765,10 +3001,10 @@ class KaelaForgeApp {
         leftWrap.appendChild(nameSpan);
 
         const rightB = document.createElement("b");
-        if (q === "broken") rightB.textContent = `✗ BROKEN SCRAP`;
+        if (q === "broken") rightB.textContent = `✗ BROKEN`;
         else if (q === "defective") rightB.textContent = `⚠ DEFECT -${Math.round((out.defectPenalty || 0.25) * 100)}%`;
-        else if (q === "masterwork") rightB.textContent = `★ MASTERWORK`;
-        else rightB.textContent = `✓ STANDARD`;
+        else if (q === "masterwork") rightB.textContent = `★ MASTER`;
+        else rightB.textContent = `✓ DONE`;
 
         row.append(leftWrap, rightB);
         detailsEl.appendChild(row);
@@ -2809,15 +3045,15 @@ class KaelaForgeApp {
 
       this._setTextCached("phaseTxt", m.phasePill, `${phase.icon} D${this.state.dayNumber} ${phase.label}`);
       this._setClassCached("phaseCls", m.phasePill, `mob-badge ${phase.isDay ? "day" : "night"}`);
-      this._setTextCached("slotsTxt", m.slotsPill, tired ? "SLEEP!" : `${slotsLeft}/${ACTIONS_PER_DAY} ACT`);
+      this._setTextCached("slotsTxt", m.slotsPill, tired ? "REST" : `${slotsLeft}/${ACTIONS_PER_DAY}`);
       this._setClassCached("slotsCls", m.slotsPill, `mob-badge ${tired ? "coat-on" : "gold"}`);
       this._setTextCached("coinsTxt", m.coinsPill, `${this.state.coins}c`);
-      this._setTextCached("xpTxt", m.xpPill, `Lv${this.state.xpLevel} XP`);
+      this._setTextCached("xpTxt", m.xpPill, `Lv ${this.state.xpLevel}`);
       this._setTextCached("goalTxt", m.goalText, this.hub.getGoalSummary());
 
       const diag = this.hub.bubbleTimer > 0 && this.hub.bubbleText
         ? this.hub.bubbleText
-        : "Tap anywhere on the screen or use the controls below!";
+        : "Tap anywhere on the screen or use the controls below.";
       this._setTextCached("diagTxt", m.dialogueBox, diag);
 
       m.rmWorkshop.classList.toggle("active", this.hub.room === "workshop");
@@ -2830,7 +3066,7 @@ class KaelaForgeApp {
       this._setTextCached("actMain", m.actMain, actMeta.main);
       const actPressed = m.actBtn.classList.contains("pressed") ? " pressed" : "";
       this._setClassCached("actCls", m.actBtn, `mob-btn mob-act${actMeta.tone ? ` ${actMeta.tone}` : ""}${actPressed}`);
-      this._setTextCached("ledgerBtnTxt", m.ledgerBtn, `Orders (${this.state.orders.length}/8) • Market • Tools`);
+      this._setTextCached("ledgerBtnTxt", m.ledgerBtn, `Orders (${this.state.orders.length}/8) • Market`);
 
       if (this.hub.room === "workshop") {
         const activeSt = this.hub.getActiveStation();
@@ -2867,6 +3103,13 @@ class KaelaForgeApp {
         this._mobCache.holdPct = pct;
         m.holdBarFill.style.width = pct;
       }
+      if (m.holdBarTarget && state.holdTargetPct) {
+        const tPct = `${Math.round(state.holdTargetPct * 100)}%`;
+        if (this._mobCache.holdTgt !== tPct) {
+          this._mobCache.holdTgt = tPct;
+          m.holdBarTarget.style.left = tPct;
+        }
+      }
     }
 
     this._setTextCached("padMain", m.padMain, state.padMain);
@@ -2875,7 +3118,6 @@ class KaelaForgeApp {
     const isMining = this.mode === "mining";
     m.hitBtn.classList.toggle("mode-mining", isMining);
     m.hitBtn.classList.toggle("holding", state.holding);
-    m.flipBtn.classList.toggle("hidden", isMining || this.settings.oneButtonMode);
   }
 
   _stepAudioOffset(delta) {
@@ -2883,7 +3125,7 @@ class KaelaForgeApp {
     this.settings.offsetMs = next;
     this.audio.offsetMs = next;
     this.saveSettings();
-    this.updateToolbarUI();
+    this.renderSettingsModal();
     if (this.audio.ctx) this.audio.playUISelect(delta > 0);
   }
 
@@ -2927,37 +3169,69 @@ class KaelaForgeApp {
 
     document.getElementById("btn-enter-workshop").addEventListener("click", () => this.enterWorkshopFromSplash());
 
-    // Desktop Room Switcher
-    document.getElementById("btn-room-workshop").addEventListener("click", () => this.hub.switchRoom("workshop"));
-    document.getElementById("btn-room-farm").addEventListener("click", () => this.hub.switchRoom("farm"));
-    document.getElementById("btn-room-basement").addEventListener("click", () => this.hub.switchRoom("basement"));
-
-    document.getElementById("btn-ledger").addEventListener("click", () => {
-      if (this.mode === "hub") {
-        this.audio.playUISelect(true);
-        this.openLedgerModal("orders");
+    // Floating Gear Settings Button & Modal
+    document.getElementById("btn-settings").addEventListener("click", () => {
+      this.audio.ensureContext();
+      this.audio.playUISelect(true);
+      this.openSettingsModal();
+    });
+    document.getElementById("settings-close").addEventListener("click", () => this.closeSettingsModal());
+    document.getElementById("set-bgm-vol").addEventListener("input", (e) => {
+      const v = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+      this.settings.bgmVol = v;
+      this.audio.setBgmVolume(v / 100);
+      this.saveSettings();
+      document.getElementById("set-bgm-val").textContent = `${v}%`;
+    });
+    document.getElementById("set-sfx-vol").addEventListener("input", (e) => {
+      const v = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+      this.settings.sfxVol = v;
+      this.audio.setSfxVolume(v / 100);
+      this.saveSettings();
+      document.getElementById("set-sfx-val").textContent = `${v}%`;
+    });
+    document.getElementById("set-offset-slider").addEventListener("input", (e) => {
+      this.settings.offsetMs = parseInt(e.target.value, 10) || 0;
+      this.audio.offsetMs = this.settings.offsetMs;
+      this.saveSettings();
+      this.renderSettingsModal();
+    });
+    document.getElementById("set-offset-minus").addEventListener("click", () => this._stepAudioOffset(-5));
+    document.getElementById("set-offset-plus").addEventListener("click", () => this._stepAudioOffset(5));
+    document.getElementById("set-open-sprites").addEventListener("click", () => {
+      this.closeSettingsModal();
+      if (this.ready) this.openSpriteViewer();
+    });
+    document.getElementById("set-open-help").addEventListener("click", () => {
+      this.closeSettingsModal();
+      document.getElementById("help-modal").classList.remove("hidden");
+    });
+    document.getElementById("set-return-hub").addEventListener("click", () => {
+      this._settingsPausedStage = false;
+      this.closeSettingsModal();
+      this.returnToHub(null, true);
+    });
+    document.getElementById("set-reset-save").addEventListener("click", () => {
+      if (!this.resetConfirmArmed) {
+        this.resetConfirmArmed = true;
+        this.renderSettingsModal();
+      } else {
+        this._settingsPausedStage = false;
+        this.resetSaveState();
       }
     });
 
-    document.getElementById("btn-practice").addEventListener("click", () => {
-      this.settings.practiceMode = !this.settings.practiceMode;
+    // Translucent Collapsible Order Tracker Sidebar
+    document.getElementById("order-sidebar-toggle").addEventListener("click", () => {
+      this.settings.orderSidebarOpen = this.settings.orderSidebarOpen === false;
       this.saveSettings();
-      this.updateToolbarUI();
-      if (this.audio.ctx) this.audio.playUISelect(this.settings.practiceMode);
+      if (this.audio.ctx) this.audio.playUISelect(this.settings.orderSidebarOpen);
+      this.renderOrderSidebar();
     });
-    document.getElementById("btn-onebtn").addEventListener("click", () => {
-      this.settings.oneButtonMode = !this.settings.oneButtonMode;
-      this.saveSettings();
-      this.updateToolbarUI();
-      if (this.audio.ctx) this.audio.playUISelect(true);
+    document.getElementById("os-deliver-all").addEventListener("click", () => {
+      this.deliverAllReadyOrders();
     });
-    document.getElementById("btn-sprites").addEventListener("click", () => { if (this.ready) this.openSpriteViewer(); });
-    document.getElementById("btn-workshop").addEventListener("click", () => {
-      if (this.mode === "forge" || this.mode === "mining") this.returnToHub(null, true);
-    });
-    document.getElementById("btn-help").addEventListener("click", () => {
-      document.getElementById("help-modal").classList.toggle("hidden");
-    });
+
     document.getElementById("help-close").addEventListener("click", () => {
       document.getElementById("help-modal").classList.add("hidden");
     });
@@ -2969,7 +3243,7 @@ class KaelaForgeApp {
     document.getElementById("tab-market").addEventListener("click", () => { this.ledgerTab = "market"; this.renderLedgerModal(); });
     document.getElementById("tab-shop").addEventListener("click", () => { this.ledgerTab = "shop"; this.resetConfirmArmed = false; this.renderLedgerModal(); });
 
-    // Mine Modal & Day-1 Double-Time Toggle
+    // Mine Modal & Normal/Hurry Pace Toggle
     document.getElementById("mine-close").addEventListener("click", () => this.closeAllWorkshopModals());
     document.getElementById("mine-dt-toggle").addEventListener("click", () => {
       this.mineDoubleTime = !this.mineDoubleTime;
@@ -2977,7 +3251,7 @@ class KaelaForgeApp {
       this.renderMineModal();
     });
 
-    // Forge Queue Modal & Anvil Repair Tab + Day-1 Double-Time Toggle
+    // Forge Queue Modal & Anvil Repair Tab + Normal/Hurry Pace Toggle
     document.getElementById("forge-close").addEventListener("click", () => this.closeAllWorkshopModals());
     document.getElementById("ftab-orders").addEventListener("click", () => { this.forgePickerTab = "orders"; this.renderForgeModal(); });
     document.getElementById("ftab-free").addEventListener("click", () => { this.forgePickerTab = "free"; this.renderForgeModal(); });
@@ -2990,7 +3264,7 @@ class KaelaForgeApp {
     });
     document.getElementById("forge-start-btn").addEventListener("click", () => this.confirmAndLaunchForgeQueue());
 
-    // Backyard Kitchen & Basement Enchanting/Grindstone Modals
+    // Outdoor Furnace Kitchen & Basement Enchanting/Grindstone Modals
     document.getElementById("kitchen-close").addEventListener("click", () => this.closeAllWorkshopModals());
     document.getElementById("enchant-close").addEventListener("click", () => this.closeAllWorkshopModals());
     document.getElementById("etab-table").addEventListener("click", () => { this.enchantTab = "table"; this.renderEnchantModal(); });
@@ -3003,6 +3277,9 @@ class KaelaForgeApp {
       if (this.mode === "mining") this.mining.togglePause();
       else if (this.mode === "forge") this.forge.togglePause();
     });
+    document.getElementById("pause-settings").addEventListener("click", () => {
+      this.openSettingsModal();
+    });
     document.getElementById("pause-restart").addEventListener("click", () => {
       this.audio.ensureContext();
       this.updatePauseUI(false);
@@ -3010,14 +3287,6 @@ class KaelaForgeApp {
       else if (this.mode === "forge") this.forge.enter(this.forge.queue, { doubleTime: this.forge.forceDoubleTime });
     });
     document.getElementById("pause-hub").addEventListener("click", () => this.returnToHub(null, true));
-    document.getElementById("offset-slider").addEventListener("input", (e) => {
-      this.settings.offsetMs = parseInt(e.target.value, 10) || 0;
-      this.audio.offsetMs = this.settings.offsetMs;
-      this.saveSettings();
-      this.updateToolbarUI();
-    });
-    document.getElementById("offset-minus").addEventListener("click", () => this._stepAudioOffset(-5));
-    document.getElementById("offset-plus").addEventListener("click", () => this._stepAudioOffset(5));
 
     document.getElementById("res-hub").addEventListener("click", () => {
       this.audio.ensureContext();
@@ -3129,22 +3398,6 @@ class KaelaForgeApp {
       m.hitBtn.addEventListener("lostpointercapture", releasePad);
     }
 
-    if (m.flipBtn) {
-      m.flipBtn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        if (this.hasOpenModal() || this.mode !== "forge") return;
-        if (this.forge.paused || this.forge.resultShown) return;
-        this.audio.ensureContext();
-        m.flipBtn.classList.add("pressed");
-        this._vibrate(10, e.pointerType);
-        this.forge.onFlipPress();
-      });
-      const clearFlip = () => m.flipBtn.classList.remove("pressed");
-      m.flipBtn.addEventListener("pointerup", clearFlip);
-      m.flipBtn.addEventListener("pointercancel", clearFlip);
-      m.flipBtn.addEventListener("pointerleave", clearFlip);
-    }
-
     // ==================== KEYBOARD & CANVAS POINTER/TOUCH ====================
     window.addEventListener("keydown", (e) => {
       if (["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
@@ -3152,6 +3405,10 @@ class KaelaForgeApp {
         if (e.code === "Escape" || e.code === "KeyV") this.viewer.hide();
         else if (e.code === "ArrowLeft") this.viewer.step(-1);
         else if (e.code === "ArrowRight") this.viewer.step(1);
+        return;
+      }
+      if (this.settingsOpen) {
+        if (e.code === "Escape") this.closeSettingsModal();
         return;
       }
       const helpModal = document.getElementById("help-modal");
@@ -3203,8 +3460,7 @@ class KaelaForgeApp {
       } else if (this.mode === "mining") {
         this._handlePrimaryDown(e.pointerId, e.pointerType);
       } else if (this.mode === "forge") {
-        if (e.button === 2 && !this.settings.oneButtonMode) this.forge.handlePointerDown(x, y, 2);
-        else this._handlePrimaryDown(e.pointerId, e.pointerType);
+        this._handlePrimaryDown(e.pointerId, e.pointerType);
       }
     });
 

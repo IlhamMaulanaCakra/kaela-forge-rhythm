@@ -87,8 +87,8 @@ def build_manifest(meta):
 
 def make_qa_previews():
     """Renders 2x2 QA Composite Grids to inspect EVERY Stage & Move pixel-by-pixel!"""
-    # --- 1. Hub Daytime vs Nighttime (+ Bed Sleep) ---
-    hub_grid = Image.new("RGBA", (640, 180), (18, 12, 26, 255))
+    # --- 1. Hub Daytime vs Nighttime (+ Bed Sleep, 480x180 full wide room!) ---
+    hub_grid = Image.new("RGBA", (960, 180), (18, 12, 26, 255))
     cap = Image.open(OUT_DIR / "capstock.png").convert("RGBA")
     door = Image.open(OUT_DIR / "workshop_door.png").convert("RGBA")
     fire = Image.open(OUT_DIR / "furnace_fire.png").convert("RGBA")
@@ -100,25 +100,25 @@ def make_qa_previews():
 
     # Left: Daytime Unlocked
     hd = Image.open(OUT_DIR / "workshop_hub_bg_day.png").convert("RGBA")
-    hd.alpha_composite(door.crop((0, 0, 38, 70)), (105, 60))
-    hd.alpha_composite(fire.crop((1 * 64, 0, 2 * 64, 48)).resize((40, 32), Image.NEAREST), (274, 79))
-    hd.alpha_composite(cap.crop((0, 0, 32, 64)), (72, 87))
-    hd.alpha_composite(pem, (150, 104))
-    hd.alpha_composite(gal, (191, 73))
-    hd.alpha_composite(khub, (100, 88))
+    hd.alpha_composite(door.crop((0, 0, 38, 70)), (172, 60))
+    hd.alpha_composite(fire.crop((1 * 64, 0, 2 * 64, 48)).resize((36, 30), Image.NEAREST), (322, 80))
+    hd.alpha_composite(cap.crop((0, 0, 32, 64)), (134, 87))
+    hd.alpha_composite(pem, (228, 104))
+    hd.alpha_composite(gal, (276, 73))
+    hd.alpha_composite(khub, (168, 88))
     hub_grid.paste(hd, (0, 0))
 
-    # Right: Nighttime Locked + Sleeping in Bed!
+    # Right: Nighttime Locked + Sleeping in Bed (zero clipping!)
     hn = Image.open(OUT_DIR / "workshop_hub_bg_night.png").convert("RGBA")
-    hn.alpha_composite(door.crop((2 * 38, 0, 3 * 38, 70)), (105, 60))
-    hn.alpha_composite(fire.crop((6 * 64, 0, 7 * 64, 48)).resize((40, 32), Image.NEAREST), (274, 79))
-    hn.alpha_composite(cap.crop((0, 0, 32, 64)), (72, 87))
-    hn.alpha_composite(pem, (150, 104))
-    hn.alpha_composite(gal, (191, 73))
-    hn.alpha_composite(kbed, (11, 75))
-    hn.alpha_composite(quilt, (29, 113))
-    hub_grid.paste(hn, (320, 0))
-    hub_grid.resize((640 * 2, 180 * 2), Image.NEAREST).save(PREV_DIR / "qa_v3_hub_day_night.png")
+    hn.alpha_composite(door.crop((2 * 38, 0, 3 * 38, 70)), (172, 60))
+    hn.alpha_composite(fire.crop((6 * 64, 0, 7 * 64, 48)).resize((36, 30), Image.NEAREST), (322, 80))
+    hn.alpha_composite(cap.crop((0, 0, 32, 64)), (134, 87))
+    hn.alpha_composite(pem, (228, 104))
+    hn.alpha_composite(gal, (276, 73))
+    hn.alpha_composite(kbed, (13, 76))
+    hn.alpha_composite(quilt, (34, 115))
+    hub_grid.paste(hn, (480, 0))
+    hub_grid.resize((960, 180), Image.NEAREST).save(PREV_DIR / "qa_v3_hub_day_night.png")
 
     # --- 2. Forge Stage 4-Move Visual Continuity Grid (Hammer Impact, Bellows, Burn, Quench!) ---
     forge_grid = Image.new("RGBA", (640, 360), (18, 12, 26, 255))

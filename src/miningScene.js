@@ -16,8 +16,11 @@ import {
   MINE_BY_ID,
   canPickaxeHarvest,
   createEmptyInventory,
+  doesGearMatchOrder,
   getEnchantLevel,
+  getGearRecipe,
   requiredPickaxeName,
+  xpForNextLevel,
 } from "./gameData.js";
 import {
   MINE_TOTAL_BEATS,
@@ -113,6 +116,7 @@ export class MiningScene {
     this.earnedRank = "S";
     this.resultAnimTime = 0;
     this.finalSummary = null;
+    this.orderOreNeeds = [];
   }
 
   _getEnchantLv(id) {
@@ -197,16 +201,57 @@ export class MiningScene {
     this.shakeTimer = 0;
     this.fadeIn = 1.0;
     this.resultAnimTime = 0;
-    const pickLabel = `${TOOL_STATS[this.pickaxeMaterial]?.name || "Iron"} Pick (${this.pickaxeDurability}/${this.pickaxeMaxDurability})`;
+    const pickLabel = `${TOOL_STATS[this.pickaxeMaterial]?.name || "Iron"} Pickaxe (${this.pickaxeDurability}/${this.pickaxeMaxDurability})`;
     this.toast = {
-      title: `${this.doubleTime ? "2× DOUBLE-TIME  •  " : ""}${this.mine.name.toUpperCase()}`,
-      subtitle: `${pickLabel}  •  Backpack: 0/${this.bagCapacity}`,
-      timer: 4.6,
+      title: `${this.doubleTime ? "HURRY  •  " : ""}${this.mine.name.toUpperCase()}`,
+      subtitle: `${pickLabel}  •  Bag: 0/${this.bagCapacity}`,
+      timer: 3.6,
     };
+    this.orderOreNeeds = this._computeOrderOreNeeds();
 
     if (this.columns[0]) this.columns[0].revealFlash = 0.5;
     this.app.audio.startBGM(0, "mining");
     this.started = true;
+  }
+
+  _computeOrderOreNeeds() {
+    const orders = this.app.state.orders || [];
+    const stock = [...(this.app.state.gearItems || [])];
+    const totals = {};
+    for (const ord of orders) {
+      // Skip orders already fulfilled by an intact matching piece in Chest
+      const mIdx = stock.findIndex((g) => doesGearMatchOrder(g, ord));
+      if (mIdx >= 0) {
+        stock.splice(mIdx, 1);
+        continue;
+      }
+      const rec = getGearRecipe(ord.material, ord.shape);
+      for (const [oreId, amt] of Object.entries(rec.ores || {})) {
+        totals[oreId] = (totals[oreId] || 0) + amt;
+      }
+      if (ord.requiredEnchant) {
+        totals.lapis = (totals.lapis || 0) + 2;
+      }
+    }
+    return ["debris", "diamond", "gold", "iron", "lapis", "quartz", "coal"]
+      .filter((id) => (totals[id] || 0) > 0)
+      .map((id) => ({
+        oreId: id,
+        needed: totals[id],
+        startOwned: this.app.state.inventory?.[id] || 0,
+      }));
+  }
+
+  _shouldShowGuideText(note) {
+    const key = `mine_${note.type}`;
+    if (!note._guideTagged) {
+      note._guideTagged = true;
+      const seen = this.app.seenGuides || (this.app.seenGuides = {});
+      const prev = seen[key] || 0;
+      note._showGuideText = prev < 2;
+      seen[key] = prev + 1;
+    }
+    return Boolean(note._showGuideText);
   }
 
   exit() {
@@ -404,9 +449,9 @@ export class MiningScene {
       this.app.audio.playDoorLocked();
       this.particles.spawnText("PICKAXE BROKE! (WOOD BACKUP)", 130, 74, "#ff6874");
       this.toast = {
-        title: "PICKAXE SHATTERED!",
-        subtitle: "Switched to free Wooden Backup (Iron/Coal only!)",
-        timer: 3.2,
+        title: "PICKAXE BROKE!",
+        subtitle: "Switched to Wooden Pickaxe (Iron & Coal only)",
+        timer: 3.0,
       };
     }
   }
@@ -430,9 +475,9 @@ export class MiningScene {
     this.particles.spawnSparkles(128, 92, 18, 44, 34);
     this._setAction("find_ore", 1.2);
     this.toast = {
-      title: `BACKPACK FULL (${this.bagCount}/${this.bagCapacity})!`,
-      subtitle: "Packing up the ore haul & heading home to Kaela's Workshop...",
-      timer: 2.4,
+      title: `BAG FULL (${this.bagCount}/${this.bagCapacity})!`,
+      subtitle: "Heading back to Kaela's Workshop with your haul...",
+      timer: 2.2,
     };
   }
 
@@ -1027,44 +1072,50 @@ export class MiningScene {
   }
 
   getMobileCueState() {
-    const dtTag = this.doubleTime ? "2× " : "";
+    const dtTag = this.doubleTime ? "HURRY • " : "";
     const pickTag = `${TOOL_STATS[this.pickaxeMaterial]?.name || "Iron"} ${this.pickaxeDurability}d`;
     const bagTag = `BAG ${this.bagCount}/${this.bagCapacity}`;
     const loot = `${pickTag} • ${this.getBagSummaryText()}`;
-    let cueText = this.bagFullClosing ? "BACKPACK FULL — HEADING HOME!" : "TAP / HOLD ON THE BEAT!";
+    let cueText = this.bagFullClosing ? "BAG FULL — HEADING HOME!" : "TAP / HOLD ON THE BEAT";
     let cueTone = this.bagFullClosing ? "cue-gold" : "";
     let holdProgress = null;
+    let holdTargetPct = null;
     let holding = false;
 
     if (!this.bagFullClosing && this.activeHoldNote && this.activeHoldNote.state === "holding") {
       holding = true;
       const n = this.activeHoldNote;
       const dur = Math.max(0.1, n.endBeat - n.beat);
-      const prog = Math.max(0, Math.min(1, (this.songBeat - n.beat) / dur));
-      holdProgress = prog;
-      if (prog >= 0.84) {
-        cueText = "RELEASE NOW TO CLEAVE!";
+      const rawProg = Math.max(0, (this.songBeat - n.beat) / dur);
+      const targetPct = ORES[n.oreId]?.holdTargetPct ?? 0.66;
+      holdTargetPct = targetPct;
+      holdProgress = Math.max(0, Math.min(1, rawProg * targetPct));
+      if (rawProg >= 0.86 && rawProg <= 1.15) {
+        cueText = "RELEASE NOW!";
         cueTone = "cue-release";
+      } else if (rawProg > 1.15) {
+        cueText = "OVERCHARGED!";
+        cueTone = "cue-orange";
       } else {
-        cueText = "HOLDING — CHARGING PICKAXE...";
+        cueText = "HOLD — AIM FOR THE SQUARE";
         cueTone = "cue-gold";
       }
     } else if (!this.bagFullClosing) {
       const cue = this._getApproachingCueNote();
-      if (cue && (this.app.settings.practiceMode || Boolean(cue.note.label) || cue.note.type === "torch")) {
+      if (cue && this._shouldShowGuideText(cue.note)) {
         const n = cue.note;
         const oreLabel = n.oreId ? ORES[n.oreId].short.toUpperCase() : "ROCK";
         if (n.type === "torch") {
-          cueText = "TAP NOW — PLACE TORCH!";
+          cueText = "TAP — PLACE TORCH";
           cueTone = "cue-orange";
         } else if (n.type === "vein") {
-          cueText = `HOLD & RELEASE — CLEAVE ${oreLabel} VEIN!`;
+          cueText = `HOLD — ${oreLabel} VEIN`;
           cueTone = "cue-gold";
         } else if (n.isBreak) {
-          cueText = `TAP — BREAK ${oreLabel}! (${n.hitTotal}/${n.hitTotal})`;
+          cueText = `TAP — BREAK ${oreLabel}`;
           cueTone = "cue-gold";
         } else {
-          cueText = `TAP — MINE ${oreLabel} (${n.hitIndex + 1}/${n.hitTotal})`;
+          cueText = `TAP — MINE ${oreLabel}`;
           cueTone = "cue-cyan";
         }
       } else if (this.songBeat < 8) {
@@ -1081,9 +1132,10 @@ export class MiningScene {
       cueText,
       cueTone,
       holdProgress,
+      holdTargetPct,
       holding,
-      padMain: this.bagFullClosing ? "PACKING UP..." : (holding ? "HOLDING — RELEASE ON DING!" : "TAP / HOLD TO MINE"),
-      padSub: "Tap to Mine & Torch • Hold → Release for Dense Ore Veins",
+      padMain: this.bagFullClosing ? "HEADING HOME..." : (holding ? "RELEASE IN THE SQUARE" : "MINE / HOLD"),
+      padSub: "Tap to Mine & Light Torch • Hold for Dense Veins",
     };
   }
 
@@ -1095,87 +1147,116 @@ export class MiningScene {
     if (this.resultShown) return;
 
     const cue = this._getApproachingCueNote();
-    const practice = this.app.settings.practiceMode;
 
+    // 1. Desktop Left & Right Translucent Side Overlays (Points 11 & 13!)
+    if (!compact) {
+      this._renderMiningSidePanels(uiCtx);
+    }
+
+    // 2. Challenging 50%-80% Sweet-Spot Hold Bar for Dense Ore Veins (Point 20!)
     if (this.activeHoldNote && this.activeHoldNote.state === "holding") {
       const n = this.activeHoldNote;
-      const dur = Math.max(0.1, n.endBeat - n.beat);
-      const prog = Math.max(0, Math.min(1.15, (this.songBeat - n.beat) / dur));
-      const bx = compact ? 420 : 460, by = compact ? 276 : 292, bw = compact ? 300 : 240, bh = compact ? 28 : 22;
+      const durBeats = Math.max(0.1, n.endBeat - n.beat);
+      const durSec = Math.max(0.2, mineBeatToSec(n.endBeat) - mineBeatToSec(n.beat));
+      const rawProg = Math.max(0, (this.songBeat - n.beat) / durBeats);
+      const targetPct = ORES[n.oreId]?.holdTargetPct ?? 0.66;
+      const fillPct = Math.max(0, Math.min(1.0, rawProg * targetPct));
+      const bx = compact ? 420 : 460, by = compact ? 276 : 292, bw = compact ? 320 : 256, bh = compact ? 30 : 24;
+
+      const halfPerfPx = Math.max(14, (this.perfectWin / durSec) * targetPct * bw);
+      const sqCenter = bx + targetPct * bw;
+      const sqLeft = Math.max(bx + 12, Math.round(sqCenter - halfPerfPx));
+      const sqW = Math.min(bx + bw - 12 - sqLeft, Math.round(halfPerfPx * 2));
+      const inSweet = rawProg >= 0.86 && rawProg <= 1.14;
+      const overheated = rawProg > 1.14;
 
       uiCtx.save();
-      this._roundRect(uiCtx, bx - 4, by - 4, bw + 8, bh + 8, 6);
-      uiCtx.fillStyle = "rgba(18, 12, 26, 0.92)";
+      this._roundRect(uiCtx, bx - 5, by - 5, bw + 10, bh + 10, 7);
+      uiCtx.fillStyle = "rgba(16, 11, 24, 0.92)";
       uiCtx.fill();
-      uiCtx.strokeStyle = prog >= 0.85 ? "#fffce0" : "#72f2ff";
+      uiCtx.strokeStyle = overheated ? "#ff596c" : inSweet ? "#fffce0" : "#72f2ff";
       uiCtx.lineWidth = 3;
       uiCtx.stroke();
 
-      uiCtx.fillStyle = prog >= 0.86 ? "#fffce0" : this.mine.accent;
-      uiCtx.fillRect(bx, by, Math.round(Math.min(1, prog) * bw), bh);
-      uiCtx.strokeStyle = "#ffffff";
-      uiCtx.lineWidth = 3;
-      uiCtx.strokeRect(bx + bw - 26, by - 2, 26, bh + 4);
+      // Base dark bar + Red Overcharge Danger Tail past the Perfect Square!
+      uiCtx.fillStyle = "#261b34";
+      uiCtx.fillRect(bx, by, bw, bh);
+      const dangerX = sqLeft + sqW;
+      if (dangerX < bx + bw) {
+        uiCtx.fillStyle = "rgba(218, 48, 68, 0.36)";
+        uiCtx.fillRect(dangerX, by, bx + bw - dangerX, bh);
+      }
 
-      uiCtx.font = compact ? '900 24px "Segoe UI", system-ui, sans-serif' : '900 18px "Segoe UI", system-ui, sans-serif';
+      // Live charge fill
+      uiCtx.fillStyle = overheated ? "#ff4d64" : inSweet ? "#fffce0" : this.mine.accent;
+      uiCtx.fillRect(bx, by, Math.round(fillPct * bw), bh);
+
+      // Glowing Perfect Release Square (50%-80% based on ore!)
+      uiCtx.fillStyle = inSweet ? "rgba(255, 252, 224, 0.38)" : "rgba(255, 224, 116, 0.18)";
+      uiCtx.fillRect(sqLeft, by - 2, sqW, bh + 4);
+      uiCtx.strokeStyle = inSweet ? "#ffffff" : "#ffe074";
+      uiCtx.lineWidth = 3;
+      uiCtx.strokeRect(sqLeft, by - 2, sqW, bh + 4);
+
+      uiCtx.font = compact ? '700 22px "Chakra Petch", sans-serif' : '800 17px "Chakra Petch", sans-serif';
       uiCtx.textAlign = "center";
       uiCtx.lineWidth = 5;
-      uiCtx.strokeStyle = "#181122";
-      const lbl = prog >= 0.84 ? "RELEASE TO CLEAVE!" : "CHARGING PICKAXE...";
-      uiCtx.strokeText(lbl, bx + bw / 2, by - 16);
-      uiCtx.fillStyle = prog >= 0.84 ? "#fffce0" : "#72f2ff";
-      uiCtx.fillText(lbl, bx + bw / 2, by - 16);
+      uiCtx.strokeStyle = "#140e1c";
+      const lbl = overheated ? "TOO LATE!" : inSweet ? "RELEASE NOW!" : `CHARGE ${Math.round(targetPct * 100)}%`;
+      uiCtx.strokeText(lbl, bx + bw / 2, by - 14);
+      uiCtx.fillStyle = overheated ? "#ff6878" : inSweet ? "#fffce0" : "#ffe074";
+      uiCtx.fillText(lbl, bx + bw / 2, by - 14);
       uiCtx.restore();
     }
 
+    // 3. Visual Beat Rings (Always ON per Point 15!) + First-Time Only Text Guide (Point 18!)
     if (cue) {
       const { note, beatsUntil } = cue;
-      const showRing = practice || Boolean(note.label) || note.type === "torch";
-      if (showRing) {
-        let tx = (ACTIVE_COL_X + 8) * 4;
-        let ty = (7 * TILE + 8) * 4;
-        let col = "#72f2ff";
-        const tapWord = compact ? "TAP" : "SPACE";
-        const holdWord = compact ? "HOLD" : "HOLD SPACE";
-        const oreTag = note.oreId ? ORES[note.oreId].short.toUpperCase() : "ROCK";
-        let badge = `${tapWord}  •  MINE ${oreTag} (${note.hitIndex + 1}/${note.hitTotal})`;
-        if (note.type === "torch") {
-          tx = 134 * 4;
-          ty = 92 * 4;
-          col = "#ffae42";
-          badge = `${tapWord}  •  PLACE TORCH!`;
-        } else if (note.type === "vein") {
-          col = "#ffe074";
-          badge = `${holdWord}  •  CLEAVE ${oreTag} VEIN!`;
-        } else if (note.isBreak) {
-          col = note.oreId ? ORES[note.oreId].color : this.mine.accent;
-          badge = `${tapWord}  •  BREAK ${oreTag}! (${note.hitTotal}/${note.hitTotal})`;
-        }
+      let tx = (ACTIVE_COL_X + 8) * 4;
+      let ty = (7 * TILE + 8) * 4;
+      let col = "#72f2ff";
+      const tapWord = compact ? "TAP" : "SPACE";
+      const holdWord = compact ? "HOLD" : "HOLD SPACE";
+      const oreTag = note.oreId ? ORES[note.oreId].short.toUpperCase() : "ROCK";
+      let badge = `${tapWord}  •  MINE`;
+      if (note.type === "torch") {
+        tx = 134 * 4;
+        ty = 92 * 4;
+        col = "#ffae42";
+        badge = `${tapWord}  •  TORCH`;
+      } else if (note.type === "vein") {
+        col = "#ffe074";
+        badge = `${holdWord}  •  ${oreTag} VEIN`;
+      } else if (note.isBreak) {
+        col = note.oreId ? ORES[note.oreId].color : this.mine.accent;
+        badge = `${tapWord}  •  BREAK`;
+      }
 
-        const norm = Math.max(0, beatsUntil / Math.max(0.4, note.cueBeats));
-        const r = 24 + norm * 62;
+      const norm = Math.max(0, beatsUntil / Math.max(0.4, note.cueBeats));
+      const r = 24 + norm * 62;
 
-        uiCtx.save();
-        uiCtx.strokeStyle = col;
-        uiCtx.lineWidth = beatsUntil < 0.16 ? (compact ? 6.5 : 5) : (compact ? 4.5 : 3.5);
-        uiCtx.beginPath();
-        uiCtx.arc(tx, ty, r, 0, Math.PI * 2);
-        uiCtx.stroke();
+      uiCtx.save();
+      uiCtx.strokeStyle = col;
+      uiCtx.lineWidth = beatsUntil < 0.16 ? (compact ? 6.5 : 5) : (compact ? 4.5 : 3.5);
+      uiCtx.beginPath();
+      uiCtx.arc(tx, ty, r, 0, Math.PI * 2);
+      uiCtx.stroke();
 
-        uiCtx.globalAlpha = 0.78;
-        uiCtx.strokeStyle = "#ffffff";
-        uiCtx.lineWidth = compact ? 3.5 : 2.5;
-        uiCtx.beginPath();
-        uiCtx.arc(tx, ty, 24, 0, Math.PI * 2);
-        uiCtx.stroke();
+      uiCtx.globalAlpha = 0.78;
+      uiCtx.strokeStyle = "#ffffff";
+      uiCtx.lineWidth = compact ? 3.5 : 2.5;
+      uiCtx.beginPath();
+      uiCtx.arc(tx, ty, 24, 0, Math.PI * 2);
+      uiCtx.stroke();
 
-        const text = note.label && !practice ? note.label : badge;
+      // Point 18: Only show distracting text badge on first 2 occurrences per cue type!
+      if (this._shouldShowGuideText(note)) {
         uiCtx.globalAlpha = 1;
-        uiCtx.font = compact ? '900 22px "Segoe UI", system-ui, sans-serif' : '800 16px "Segoe UI", system-ui, sans-serif';
-        const tw = uiCtx.measureText(text).width + (compact ? 36 : 28);
-        const th = compact ? 42 : 32;
-        const px = Math.max(16, Math.min(1264 - tw, tx - tw / 2 + (compact ? 0 : 48)));
-        const py = Math.max(compact ? 42 : 64, ty - (compact ? 156 : 184));
+        uiCtx.font = compact ? '800 21px "Chakra Petch", sans-serif' : '800 15px "Chakra Petch", sans-serif';
+        const tw = uiCtx.measureText(badge).width + (compact ? 34 : 26);
+        const th = compact ? 40 : 30;
+        const px = Math.max(16, Math.min(1264 - tw, tx - tw / 2 + (compact ? 0 : 32)));
+        const py = Math.max(compact ? 42 : 64, ty - (compact ? 152 : 178));
 
         this._roundRect(uiCtx, px, py, tw, th, 8);
         uiCtx.fillStyle = "rgba(18, 12, 26, 0.92)";
@@ -1187,18 +1268,19 @@ export class MiningScene {
         uiCtx.fillStyle = col;
         uiCtx.textAlign = "center";
         uiCtx.textBaseline = "middle";
-        uiCtx.fillText(text, px + tw / 2, py + th / 2);
-        uiCtx.restore();
+        uiCtx.fillText(badge, px + tw / 2, py + th / 2);
       }
+      uiCtx.restore();
     }
 
-    if (practice && !this.bagFullClosing) {
-      const mw = compact ? 420 : 340, mx = (1280 - mw) / 2, my = 676;
+    // 4. Bottom Timing Meter (Always ON per Point 15!)
+    if (!this.bagFullClosing) {
+      const mw = compact ? 420 : 340, mx = (1280 - mw) / 2, my = 678;
       const gWin = this.goodWin;
       const pWin = this.perfectWin;
       uiCtx.save();
-      this._roundRect(uiCtx, mx - 90, my - 22, mw + 180, 44, 8);
-      uiCtx.fillStyle = "rgba(18, 12, 26, 0.88)";
+      this._roundRect(uiCtx, mx - 88, my - 20, mw + 176, 40, 8);
+      uiCtx.fillStyle = "rgba(18, 12, 26, 0.86)";
       uiCtx.fill();
       uiCtx.strokeStyle = "rgba(255, 255, 255, 0.18)";
       uiCtx.lineWidth = 1.5;
@@ -1210,7 +1292,7 @@ export class MiningScene {
       uiCtx.fillStyle = "#72f2ff";
       uiCtx.fillRect(Math.round(mx + (mw - sweetW) / 2), my - 6, sweetW, 12);
       uiCtx.fillStyle = "#ffffff";
-      uiCtx.fillRect(639, my - 13, 3, 26);
+      uiCtx.fillRect(639, my - 12, 3, 24);
 
       this.recentDeltas.forEach((d, idx) => {
         const clamped = Math.max(-gWin, Math.min(gWin, d.delta));
@@ -1218,11 +1300,11 @@ export class MiningScene {
         const isNewest = idx === this.recentDeltas.length - 1;
         uiCtx.fillStyle = d.quality === "perfect" ? "#ffffff" : d.quality === "early" ? "#84e8ff" : "#ff9b54";
         uiCtx.globalAlpha = isNewest ? 1.0 : 0.4;
-        uiCtx.fillRect(px - (isNewest ? 4 : 2), my - (isNewest ? 13 : 8), isNewest ? 8 : 4, isNewest ? 26 : 16);
+        uiCtx.fillRect(px - (isNewest ? 4 : 2), my - (isNewest ? 12 : 7), isNewest ? 8 : 4, isNewest ? 24 : 14);
       });
 
       uiCtx.globalAlpha = 0.94;
-      uiCtx.font = compact ? '900 17px "Segoe UI", system-ui, sans-serif' : '800 13px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = compact ? '800 16px "Chakra Petch", sans-serif' : '800 13px "Chakra Petch", sans-serif';
       uiCtx.textBaseline = "middle";
       uiCtx.fillStyle = "#84e8ff";
       uiCtx.textAlign = "right";
@@ -1233,6 +1315,7 @@ export class MiningScene {
       uiCtx.restore();
     }
 
+    // 5. Clean Top Progress Strip (leaves top-right clear for floating Gear button!)
     const prog = Math.max(0, Math.min(1, this.songBeat / MINE_TOTAL_BEATS));
     uiCtx.save();
     if (compact) {
@@ -1241,43 +1324,39 @@ export class MiningScene {
       uiCtx.fillStyle = this.mine.accent;
       uiCtx.fillRect(0, 0, Math.round(1280 * prog), 10);
     } else {
-      uiCtx.fillStyle = "rgba(18, 12, 26, 0.86)";
-      uiCtx.fillRect(0, 0, 1280, 46);
+      uiCtx.fillStyle = "rgba(18, 12, 26, 0.84)";
+      uiCtx.fillRect(0, 0, 1280, 44);
       uiCtx.fillStyle = "#362742";
       uiCtx.fillRect(0, 0, 1280, 5);
       uiCtx.fillStyle = this.mine.accent;
       uiCtx.fillRect(0, 0, Math.round(1280 * prog), 5);
 
       uiCtx.textBaseline = "middle";
-      uiCtx.font = '800 12.5px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = '700 14px "Silkscreen", "Chakra Petch", sans-serif';
       uiCtx.textAlign = "left";
-      const dtTag = this.doubleTime ? "2× " : "";
-      const pName = TOOL_STATS[this.pickaxeMaterial]?.name || "Iron";
-      uiCtx.fillStyle = this.bagCount >= this.bagCapacity ? "#ffe074" : this.mine.accent;
-      uiCtx.fillText(
-        `${dtTag}${this.mine.shortName.toUpperCase()} | ${pName} (${this.pickaxeDurability}/${this.pickaxeMaxDurability}) | BAG ${this.bagCount}/${this.bagCapacity} | +${this.sessionXp}XP`,
-        16,
-        26
-      );
+      const dtTag = this.doubleTime ? "HURRY • " : "";
+      uiCtx.fillStyle = this.mine.accent;
+      uiCtx.fillText(`${dtTag}${this.mine.shortName.toUpperCase()}`, 18, 25);
 
       uiCtx.textAlign = "right";
+      uiCtx.font = '800 15px "Chakra Petch", sans-serif';
       const comboStr = this.combo >= 2 ? `${this.combo}x  •  ` : "";
       uiCtx.fillStyle = "#fff5e2";
-      uiCtx.fillText(`${comboStr}${this.score} PTS  •  [ESC] PAUSE`, 1262, 26);
+      uiCtx.fillText(`${comboStr}${this.score} PTS`, 1204, 25);
     }
 
     const beatPulse = 1 - ((this.songBeat % 1) + 1) % 1;
     const pulseR = (compact ? 6.5 : 4.5) + beatPulse * beatPulse * (compact ? 7 : 5.5);
     uiCtx.fillStyle = this.doubleTime ? "#ffe074" : "#72f2ff";
     uiCtx.beginPath();
-    uiCtx.arc(640, compact ? 28 : 26, pulseR, 0, Math.PI * 2);
+    uiCtx.arc(640, compact ? 28 : 25, pulseR, 0, Math.PI * 2);
     uiCtx.fill();
 
     if (this.toast.timer > 0) {
       const alpha = Math.min(1, this.toast.timer * 1.8);
       uiCtx.globalAlpha = alpha;
-      const bw = compact ? 700 : 600, bh = compact ? 80 : 64;
-      const bx = (1280 - bw) / 2, by = compact ? 54 : 64;
+      const bw = compact ? 680 : 540, bh = compact ? 76 : 60;
+      const bx = (1280 - bw) / 2, by = compact ? 52 : 62;
       this._roundRect(uiCtx, bx, by, bw, bh, 10);
       uiCtx.fillStyle = "rgba(18, 12, 26, 0.94)";
       uiCtx.fill();
@@ -1286,13 +1365,183 @@ export class MiningScene {
       uiCtx.stroke();
 
       uiCtx.textAlign = "center";
-      uiCtx.font = compact ? '900 22px "Segoe UI", system-ui, sans-serif' : '900 18px "Segoe UI", system-ui, sans-serif';
+      uiCtx.font = compact ? '700 20px "Silkscreen", "Chakra Petch", sans-serif' : '700 16px "Silkscreen", "Chakra Petch", sans-serif';
       uiCtx.fillStyle = this.bagFullClosing ? "#ffe074" : this.mine.accent;
-      uiCtx.fillText(this.toast.title, 640, by + (compact ? 28 : 23));
-      uiCtx.font = compact ? '700 16px "Segoe UI", system-ui, sans-serif' : '600 14px "Segoe UI", system-ui, sans-serif';
+      uiCtx.fillText(this.toast.title, 640, by + (compact ? 26 : 22));
+      uiCtx.font = compact ? '700 16px "Chakra Petch", sans-serif' : '700 14px "Chakra Petch", sans-serif';
       uiCtx.fillStyle = "#efe2f5";
-      uiCtx.fillText(this.toast.subtitle, 640, by + (compact ? 56 : 45));
+      uiCtx.fillText(this.toast.subtitle, 640, by + (compact ? 54 : 44));
     }
+    uiCtx.restore();
+  }
+
+  /**
+   * Points 11 & 13: Translucent Left (Order Ore Goals) & Right (Gained Haul + Pickaxe + Mining XP Bar!) Side Overlays!
+   */
+  _renderMiningSidePanels(uiCtx) {
+    const sprites = this.app.sprites;
+
+    // --- LEFT PANEL: ORES NEEDED FOR ACTIVE ORDERS ---
+    const lx = 14, ly = 60, lw = 248;
+    const goalRows = this.orderOreNeeds.slice(0, 6);
+    const lh = goalRows.length > 0 ? 44 + goalRows.length * 34 + 12 : 92;
+
+    uiCtx.save();
+    this._roundRect(uiCtx, lx, ly, lw, lh, 8);
+    uiCtx.fillStyle = "rgba(16, 12, 24, 0.80)";
+    uiCtx.fill();
+    uiCtx.strokeStyle = "rgba(255, 224, 116, 0.48)";
+    uiCtx.lineWidth = 2;
+    uiCtx.stroke();
+
+    uiCtx.fillStyle = "#ffe074";
+    uiCtx.font = '700 12px "Silkscreen", "Chakra Petch", sans-serif';
+    uiCtx.textAlign = "left";
+    uiCtx.textBaseline = "middle";
+    uiCtx.fillText("ORDER ORE GOALS", lx + 12, ly + 22);
+
+    uiCtx.strokeStyle = "rgba(255, 224, 116, 0.22)";
+    uiCtx.lineWidth = 1;
+    uiCtx.beginPath();
+    uiCtx.moveTo(lx + 10, ly + 36);
+    uiCtx.lineTo(lx + lw - 10, ly + 36);
+    uiCtx.stroke();
+
+    if (goalRows.length === 0) {
+      uiCtx.fillStyle = "#cfc1da";
+      uiCtx.font = '600 13px "Chakra Petch", sans-serif';
+      uiCtx.fillText("All active orders supplied!", lx + 12, ly + 60);
+      uiCtx.fillStyle = "#9d8db0";
+      uiCtx.font = '600 12px "Chakra Petch", sans-serif';
+      uiCtx.fillText("Stockpile extra ores & XP.", lx + 12, ly + 78);
+    } else {
+      goalRows.forEach((row, idx) => {
+        const ore = ORES[row.oreId];
+        const ry = ly + 44 + idx * 34;
+        const have = row.startOwned + (this.sessionBag[row.oreId] || 0);
+        const done = have >= row.needed;
+        sprites.drawOreIconUI(uiCtx, ore.iconIdx, lx + 12, ry + 3, 24);
+
+        uiCtx.font = '700 14px "Chakra Petch", sans-serif';
+        uiCtx.textAlign = "left";
+        uiCtx.fillStyle = ore.color;
+        uiCtx.fillText(ore.short, lx + 44, ry + 15);
+
+        uiCtx.textAlign = "right";
+        uiCtx.fillStyle = done ? "#7ef2a6" : "#fff5ea";
+        uiCtx.fillText(`${have} / ${row.needed}${done ? " ✓" : ""}`, lx + lw - 12, ry + 15);
+      });
+    }
+    uiCtx.restore();
+
+    // --- RIGHT PANEL OVER FOG-OF-WAR: GAINED HAUL + BAG + PICKAXE + LIVE XP BAR! ---
+    const rx = 994, ry = 60, rw = 272;
+    const gainedList = ["debris", "diamond", "gold", "lapis", "iron", "quartz", "coal"].filter(
+      (id) => (this.sessionBag[id] || 0) > 0
+    );
+    const gridRows = Math.max(1, Math.ceil(gainedList.length / 2));
+    const rh = 196 + gridRows * 32;
+
+    uiCtx.save();
+    this._roundRect(uiCtx, rx, ry, rw, rh, 8);
+    uiCtx.fillStyle = "rgba(14, 11, 22, 0.84)";
+    uiCtx.fill();
+    uiCtx.strokeStyle = "rgba(132, 232, 255, 0.46)";
+    uiCtx.lineWidth = 2;
+    uiCtx.stroke();
+
+    // Header + Bag count
+    uiCtx.textBaseline = "middle";
+    uiCtx.textAlign = "left";
+    uiCtx.font = '700 12px "Silkscreen", "Chakra Petch", sans-serif';
+    uiCtx.fillStyle = "#84e8ff";
+    uiCtx.fillText("HAUL GAINED", rx + 12, ry + 22);
+
+    uiCtx.textAlign = "right";
+    uiCtx.font = '800 14px "Chakra Petch", sans-serif';
+    uiCtx.fillStyle = this.bagCount >= this.bagCapacity ? "#ffe074" : "#fff5ea";
+    uiCtx.fillText(`BAG ${this.bagCount}/${this.bagCapacity}`, rx + rw - 12, ry + 22);
+
+    // Bag Fill Meter
+    const bagBarX = rx + 12, bagBarY = ry + 36, bagBarW = rw - 24;
+    uiCtx.fillStyle = "#261b34";
+    uiCtx.fillRect(bagBarX, bagBarY, bagBarW, 8);
+    uiCtx.fillStyle = this.bagCount >= this.bagCapacity ? "#ffe074" : "#68eef8";
+    uiCtx.fillRect(bagBarX, bagBarY, Math.round(Math.min(1, this.bagCount / Math.max(1, this.bagCapacity)) * bagBarW), 8);
+
+    // Gained Ores Grid w/ crisp pixel icons!
+    const listTop = ry + 54;
+    if (gainedList.length === 0) {
+      uiCtx.textAlign = "left";
+      uiCtx.font = '600 13px "Chakra Petch", sans-serif';
+      uiCtx.fillStyle = "#9e8fb2";
+      uiCtx.fillText("No ores gathered yet...", rx + 12, listTop + 14);
+    } else {
+      gainedList.forEach((oreId, i) => {
+        const ore = ORES[oreId];
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const ox = rx + 12 + col * 126;
+        const oy = listTop + row * 32;
+        sprites.drawOreIconUI(uiCtx, ore.iconIdx, ox, oy + 2, 24);
+        uiCtx.textAlign = "left";
+        uiCtx.font = '700 14px "Chakra Petch", sans-serif';
+        uiCtx.fillStyle = ore.color;
+        uiCtx.fillText(`+${this.sessionBag[oreId]} ${ore.short}`, ox + 30, oy + 14);
+      });
+    }
+
+    // Pickaxe Durability Section
+    const pickY = listTop + gridRows * 32 + 10;
+    uiCtx.strokeStyle = "rgba(132, 232, 255, 0.2)";
+    uiCtx.lineWidth = 1;
+    uiCtx.beginPath();
+    uiCtx.moveTo(rx + 10, pickY);
+    uiCtx.lineTo(rx + rw - 10, pickY);
+    uiCtx.stroke();
+
+    const pTool = TOOL_STATS[this.pickaxeMaterial] || TOOL_STATS.iron;
+    const durRatio = Math.max(0, Math.min(1, this.pickaxeDurability / Math.max(1, this.pickaxeMaxDurability)));
+    uiCtx.textAlign = "left";
+    uiCtx.font = '700 13px "Chakra Petch", sans-serif';
+    uiCtx.fillStyle = pTool.accent;
+    uiCtx.fillText(`${pTool.name} Pickaxe`, rx + 12, pickY + 18);
+    uiCtx.textAlign = "right";
+    uiCtx.fillStyle = durRatio <= 0.25 ? "#ff7888" : "#efe2f5";
+    uiCtx.fillText(`${this.pickaxeDurability}/${this.pickaxeMaxDurability}`, rx + rw - 12, pickY + 18);
+
+    uiCtx.fillStyle = "#261b34";
+    uiCtx.fillRect(rx + 12, pickY + 30, rw - 24, 7);
+    uiCtx.fillStyle = durRatio <= 0.25 ? "#ff596c" : durRatio <= 0.5 ? "#ffe074" : "#7ef2a6";
+    uiCtx.fillRect(rx + 12, pickY + 30, Math.round(durRatio * (rw - 24)), 7);
+
+    // Point 13: LIVE MINING XP PROGRESS BAR!
+    const xpY = pickY + 52;
+    let simLv = this.app.state.xpLevel || 0;
+    let simPts = (this.app.state.xpPoints || 0) + this.sessionXp;
+    while (simPts >= xpForNextLevel(simLv)) {
+      simPts -= xpForNextLevel(simLv);
+      simLv++;
+    }
+    const needPts = Math.max(1, xpForNextLevel(simLv));
+    const xpRatio = Math.max(0, Math.min(1, simPts / needPts));
+
+    uiCtx.textAlign = "left";
+    uiCtx.font = '800 13px "Chakra Petch", sans-serif';
+    uiCtx.fillStyle = "#8cff84";
+    uiCtx.fillText(`EXP  Lv ${simLv}`, rx + 12, xpY + 8);
+    uiCtx.textAlign = "right";
+    uiCtx.fillStyle = "#c8ffc4";
+    uiCtx.fillText(`+${this.sessionXp} XP`, rx + rw - 12, xpY + 8);
+
+    uiCtx.fillStyle = "#16241b";
+    uiCtx.fillRect(rx + 12, xpY + 20, rw - 24, 10);
+    uiCtx.strokeStyle = "#3f7d4d";
+    uiCtx.lineWidth = 1.2;
+    uiCtx.strokeRect(rx + 12, xpY + 20, rw - 24, 10);
+    uiCtx.fillStyle = "#62eb76";
+    uiCtx.fillRect(rx + 13, xpY + 21, Math.round(xpRatio * (rw - 26)), 8);
+
     uiCtx.restore();
   }
 

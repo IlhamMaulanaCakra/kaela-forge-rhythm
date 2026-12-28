@@ -6,21 +6,21 @@
   "sheets": {
     "workshop_hub_bg_day": {
       "file": "workshop_hub_bg_day.png",
-      "frameWidth": 320,
+      "frameWidth": 480,
       "frameHeight": 180,
       "frames": 1,
       "cols": 1
     },
     "workshop_hub_bg_night": {
       "file": "workshop_hub_bg_night.png",
-      "frameWidth": 320,
+      "frameWidth": 480,
       "frameHeight": 180,
       "frames": 1,
       "cols": 1
     },
     "workshop_hub_bg": {
       "file": "workshop_hub_bg.png",
-      "frameWidth": 320,
+      "frameWidth": 480,
       "frameHeight": 180,
       "frames": 1,
       "cols": 1
@@ -184,6 +184,12 @@
       "frameWidth": 32,
       "frameHeight": 32,
       "frames": 2
+    },
+    "delivery_chest": {
+      "file": "delivery_chest.png",
+      "frameWidth": 18,
+      "frameHeight": 16,
+      "frames": 1
     },
     "kaela_hub_idle_nocoat": {
       "file": "kaela_hub_idle_nocoat.png",

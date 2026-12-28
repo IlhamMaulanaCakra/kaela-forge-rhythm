@@ -606,27 +606,25 @@ def draw_hub_kaela_walk(frame_idx, coat=False):
 
 
 def draw_hub_sleeping_kaela(frame_idx):
-    """Cozy sleeping Kaela tucked on pillow (ALWAYS Coat OFF — cannot wear coat while asleep!)."""
+    """Cozy sleeping Kaela tucked cleanly on the bed pillow (zero headboard/footboard clipping!)."""
     g = Grid(48, 64)
     br = [0, 0, -1, -1][frame_idx % 4]
     hx, hy = 15, 39
-    # Golden-orange bob hair spread softly on pillow + red bow ear peeking
-    g.ellipse(hx - 3, hy + 1, 7, 6, "Y")
-    g.ellipse(hx - 2, hy, 6, 5, "y")
-    g.ellipse(hx - 5, hy + 3, 3, 3, "O")
-    g.rect(hx - 4, hy - 6, 5, 3, "c"); g.hline(hx - 3, hy - 5, 3, "g")  # red-gold bow!
-    # Fair face tilted peacefully
-    g.ellipse(hx + 2, hy + 1, 5.2, 4.8, "1")
-    g.ellipse(hx + 2, hy, 4.2, 3.8, "0")
-    g.hline(hx + 1, hy + 1, 3, "K")
-    g.hline(hx + 5, hy + 1, 2, "K")
+    # Golden-orange bob hair resting cleanly on pillow (x=8..23, y=33..45)
+    g.ellipse(hx - 2, hy + 1, 6.2, 5.2, "Y")
+    g.ellipse(hx - 1, hy, 5.4, 4.4, "y")
+    g.ellipse(hx - 4, hy + 3, 2.5, 2.5, "O")
+    g.rect(hx - 3, hy - 5, 5, 2, "c"); g.hline(hx - 2, hy - 5, 3, "g")  # neat ribbon bow
+    # Peaceful face tilted toward viewer
+    g.ellipse(hx + 2, hy + 1, 4.8, 4.4, "1")
+    g.ellipse(hx + 2, hy, 3.8, 3.4, "0")
+    g.hline(hx + 1, hy + 1, 2, "K"); g.hline(hx + 4, hy + 1, 2, "K")
     g.set(hx + 1, hy + 3, "p"); g.set(hx + 5, hy + 3, "p")
-    # Bangs (goggles off on nightstand!)
-    g.rect(hx - 2, hy - 4, 7, 3, "y"); g.hline(hx - 1, hy - 4, 5, "h")
-    # Sleeveless red halter shoulder + pale arm curled near cheek
-    g.ellipse(hx + 13, hy + 3 + br, 8, 4.5, "c")
-    g.ellipse(hx + 10, hy + 2 + br, 4, 3, "1")
-    g.circle(hx + 8, hy + 4 + br, 2.0, "c")  # cozy red glove peeking near chin!
+    g.rect(hx - 1, hy - 4, 6, 3, "y"); g.hline(hx, hy - 4, 4, "h")
+    # Compact shoulder & curled hand tucking seamlessly under bed_quilt at x>=21!
+    g.ellipse(hx + 9, hy + 3 + br, 5, 3.6, "c")
+    g.ellipse(hx + 7, hy + 2 + br, 3.2, 2.6, "1")
+    g.circle(hx + 6, hy + 4 + br, 1.8, "c")
     g.outline()
     return g
 
