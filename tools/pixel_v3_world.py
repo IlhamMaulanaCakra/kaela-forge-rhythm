@@ -532,6 +532,11 @@ def gen_v3_cave_tiles():
     tiles.append(_mc16(N_MID, N_HI, N_SH, N_DK, 48, specks=gold_sp))
     # 27: Fog-of-War Unexplored Rock Block (opaque shadowed silhouette hiding unmined ores ahead!)
     tiles.append(_mc16((20, 16, 28, 255), (28, 23, 38, 255), (14, 11, 20, 255), (9, 7, 14, 255), 49))
+    # 28: Stone Lapis Lazuli Ore (Overworld Mineshaft)
+    lapis_sp = ((116, 174, 255, 255), (42, 92, 232, 255), (20, 44, 138, 255), ore_std)
+    tiles.append(_mc16(S_MID, S_HI, S_SH, S_DK, 50, specks=lapis_sp))
+    # 29: Deepslate Lapis Lazuli Ore (Deepslate Caverns)
+    tiles.append(_mc16(DS_MID, DS_HI, DS_SH, DS_DK, 51, specks=lapis_sp))
     return tiles
 
 
@@ -724,6 +729,7 @@ def gen_v3_mine_ores():
         ("chunk", (255, 250, 190, 255), (252, 214, 88, 255), (152, 98, 24, 255)),
         ("gem",   (224, 255, 255, 255), (106, 242, 248, 255), (24, 124, 152, 255)),
         ("star",  (255, 252, 224, 255), (106, 242, 248, 255), (218, 158, 42, 255)),
+        ("gem",   (126, 184, 255, 255), (42, 94, 236, 255),   (18, 42, 138, 255)),  # 12: Lapis Lazuli!
     ]
     frames = []
     for kind, hi, mid, sh in specs:
@@ -745,6 +751,347 @@ def gen_v3_mine_ores():
         c.add_sel_outline("INK")
         frames.append(c)
     return frames
+
+
+def gen_v3_backyard_farm_bg(daytime=True):
+    """
+    320x180 Pure 16-Bit V3 Backyard Farm behind Kaela's Workshop (Daytime Sunlit & Nighttime Moonlit!):
+      - Left (x=0..56): Rear brick/timber wall of Kaela's Workshop + Arched Back Door (x=14..46)
+      - Center (x=64..252): Picket fence, lush hills, oak tree, cozy stone well & 6-plot garden bed (y=128..154)
+      - Right (x=258..318): Outdoor Farm Kitchen Stove & Prep Table for cooking Food Buffs!
+    """
+    c = PixelCanvas(320, 180, DAY_MID if daytime else "SKY_MID")
+    if daytime:
+        c.rect(0, 0, 320, 38, DAY_TOP)
+        c.rect_dither(0, 34, 320, 8, DAY_TOP, DAY_MID, 0.5)
+        c.rect(0, 42, 320, 34, DAY_MID)
+        c.rect_dither(0, 72, 320, 8, DAY_MID, DAY_LOW, 0.5)
+        c.rect(0, 80, 320, 32, DAY_LOW)
+        c.circle(248, 26, 11, DAY_SUN); c.circle(246, 24, 6, "WHT_HI")
+        c.ellipse(110, 26, 22, 8, "WHT_HI"); c.ellipse(126, 29, 16, 6, "WHT_HI")
+        c.ellipse(196, 38, 18, 6, "WHT_HI")
+    else:
+        c.rect(0, 0, 320, 44, "SKY_TOP")
+        c.rect_dither(0, 40, 320, 8, "SKY_TOP", "SKY_MID", 0.5)
+        c.rect(0, 48, 320, 38, "SKY_MID")
+        c.rect_dither(0, 82, 320, 8, "SKY_MID", "SKY_LOW", 0.5)
+        c.rect(0, 90, 320, 24, "SKY_LOW")
+        c.circle(246, 28, 10, "STAR"); c.circle(250, 25, 8.5, "SKY_TOP")
+        for sx, sy in [(78, 18), (112, 34), (144, 16), (176, 28), (208, 14), (284, 24), (298, 44)]:
+            c.p(sx, sy, "STAR")
+
+    # Distant rolling green hills & cozy oak trees
+    hill_far = (98, 158, 86, 255) if daytime else (38, 64, 58, 255)
+    hill_near = (74, 134, 68, 255) if daytime else (28, 48, 46, 255)
+    c.ellipse(120, 108, 92, 26, hill_far)
+    c.ellipse(246, 110, 98, 28, hill_far)
+    c.ellipse(180, 116, 132, 22, hill_near)
+
+    # Background Oak Tree behind center-right fence
+    trunk = W_WOOD_MID if daytime else W_WOOD_DK
+    leaf_dk = (48, 102, 54, 255) if daytime else (22, 42, 40, 255)
+    leaf_md = (76, 142, 68, 255) if daytime else (32, 62, 52, 255)
+    leaf_hi = (114, 178, 86, 255) if daytime else (46, 84, 66, 255)
+    c.rect(206, 70, 12, 40, trunk)
+    c.circle(212, 58, 22, leaf_dk); c.circle(196, 66, 15, leaf_dk); c.circle(228, 66, 15, leaf_dk)
+    c.circle(210, 54, 18, leaf_md); c.circle(196, 62, 12, leaf_md); c.circle(226, 62, 12, leaf_md)
+    c.circle(208, 48, 10, leaf_hi); c.circle(220, 56, 8, leaf_hi)
+
+    # Cozy Wooden Picket Fence across yard (y=96..118)
+    f_mid = W_WOOD_HI if daytime else W_WOOD_SH
+    f_sh = W_WOOD_MID if daytime else W_WOOD_DK
+    c.rect(52, 102, 268, 3, f_sh); c.rect(52, 112, 268, 3, f_sh)
+    for fx in range(58, 316, 12):
+        c.rect(fx, 96, 5, 22, f_mid)
+        c.vline(fx + 4, 96, 22, f_sh)
+        c.hline(fx, 96, 5, "INK")
+
+    # Lush Grass Lawn (y=116..180)
+    g_hi = (114, 176, 84, 255) if daytime else (44, 72, 60, 255)
+    g_md = (88, 148, 68, 255) if daytime else (34, 58, 50, 255)
+    g_sh = (64, 116, 54, 255) if daytime else (24, 42, 38, 255)
+    c.rect(0, 116, 320, 64, g_md)
+    c.hline(0, 116, 320, g_hi)
+    c.rect(0, 156, 320, 24, g_sh)
+    for gx in range(8, 314, 19):
+        c.p(gx, 122 + (gx % 5), g_hi); c.p(gx + 1, 121 + (gx % 5), g_hi)
+        c.p(gx + 7, 164 + (gx % 7), g_md)
+
+    # Raised Wooden Garden Bed Frame (holds 6 plots at x=76, 104, 132, 160, 188, 216, y=126..152!)
+    c.rect(68, 124, 178, 30, W_WOOD_DK)
+    c.rect(70, 126, 174, 26, W_WOOD_SH)
+    c.hline(68, 124, 178, W_WOOD_HI)
+    c.hline(68, 154, 178, "INK")
+
+    # Left: Rear Wall of Kaela's Workshop + Back Door! (x=0..56)
+    draw_bricks_warm(c, 0, 20, 56, 116, bw=12, bh=6)
+    c.poly([(0, 12), (62, 12), (56, 24), (0, 24)], "RED_SH")
+    c.hline(0, 23, 56, "INK")
+    # Arched Back Door (x=14..44, y=72..134)
+    c.rect(12, 86, 34, 48, W_WOOD_DK); c.circle(29, 86, 17, W_WOOD_DK)
+    c.rect(14, 86, 30, 48, W_WOOD_MID); c.circle(29, 86, 15, W_WOOD_MID)
+    for px in (20, 28, 36):
+        c.vline(px, 74, 60, W_WOOD_SH)
+    c.circle(38, 108, 2.0, "GOLD_HI")
+    # Warm glow window beside roof
+    c.rect(18, 40, 22, 18, W_WOOD_DK)
+    c.rect(20, 42, 18, 14, "FIRE_Y" if not daytime else DAY_LOW)
+    c.vline(29, 42, 14, W_WOOD_SH); c.hline(20, 49, 18, W_WOOD_SH)
+    # Stone stepping path from back door
+    for sx in (18, 32, 48):
+        c.ellipse(sx, 140, 6, 3, "STEEL_MID"); c.ellipse(sx, 139, 5, 2, "STEEL_HI")
+
+    # Right: Outdoor Stone Hearth Stove & Food Prep Counter (x=258..314, y=94..148)
+    draw_bricks_warm(c, 262, 102, 48, 44, bw=10, bh=5)
+    c.rect(258, 98, 56, 6, W_WOOD_HI); c.hline(258, 98, 56, "INK"); c.hline(258, 104, 56, "INK")
+    # Brick oven fire opening + golden bread loaf / soup pot!
+    c.rect(272, 116, 22, 18, "INK"); c.ellipse(283, 116, 11, 5, "INK")
+    c.rect(275, 126, 16, 7, "FIRE_R"); c.rect(277, 124, 12, 5, "FIRE_O"); c.rect(280, 125, 6, 3, "FIRE_Y")
+    # Simmering iron pot & bread basket on counter
+    c.rect(266, 88, 14, 10, "STEEL_DARK"); c.hline(266, 88, 14, "STEEL_HI")
+    c.ellipse(294, 94, 9, 4, "GOLD_MID"); c.ellipse(293, 93, 6, 2.5, "GOLD_HI")
+    if not daytime:
+        c.draw_glow(283, 122, 46, "FIRE_O", max_alpha=42, dither=True)
+    return c
+
+
+def gen_v3_basement_enchant_bg():
+    """
+    320x180 Pure 16-Bit V3 Underground Enchanting Table Cellar beneath Kaela's Workshop!
+      - Left (x=14..58): Wooden Cellar Ladder/Stairs climbing up into Kaela's Workshop
+      - Center (x=90..230): Stone brick alcove with glowing floor runes + space for up to 15 Bookshelves & Enchanting Table!
+      - Right (x=242..306): Enchanted Book Pedestal, Lapis Chest & Glowing Amethyst Soul Lantern!
+    """
+    c = PixelCanvas(320, 180, (34, 28, 48, 255))
+    # Deep Cellar Stone Brick Walls (y=14..128)
+    for y in range(14, 128, 8):
+        off = 8 if ((y // 8) % 2 == 1) else 0
+        for x in range(-off, 320, 16):
+            bx0, bx1 = max(0, x + 1), min(320, x + 16)
+            by0, by1 = y + 1, min(128, y + 8)
+            if bx1 <= bx0 or by1 <= by0:
+                continue
+            h = (x * 13 + y * 29) & 7
+            col = (54, 46, 74, 255) if h == 0 else ((42, 36, 60, 255) if h < 4 else (34, 28, 50, 255))
+            c.rect(bx0, by0, bx1 - bx0, by1 - by0, col)
+            c.hline(bx0, by0, bx1 - bx0, (66, 56, 88, 255))
+
+    # Ceiling timber beams + cellar hatch at top-left
+    c.rect(0, 0, 320, 15, W_WOOD_DK); c.rect(0, 11, 320, 4, W_WOOD_SH); c.hline(0, 15, 320, "INK")
+    for bx in (4, 82, 234, 310):
+        c.rect(bx, 12, 6, 116, W_WOOD_DK); c.rect(bx + 1, 12, 3, 116, W_WOOD_SH)
+
+    # Dark Slate Stone Flagstone Floor (y=128..180)
+    c.rect(0, 128, 320, 52, (28, 24, 42, 255))
+    for y in range(128, 180, 10):
+        c.hline(0, y, 320, (18, 14, 28, 255))
+        c.hline(0, y + 1, 320, (44, 38, 62, 255))
+        for x in range((y * 7) % 24, 320, 26):
+            c.vline(x, y, 10, (18, 14, 28, 255))
+    c.hline(0, 128, 320, "INK")
+
+    # Left: Wooden Cellar Ladder & Overhead Trapdoor Shaft leading UP to Workshop!
+    c.rect(16, 4, 34, 12, (88, 62, 42, 255))
+    c.rect(20, 12, 4, 124, W_WOOD_MID); c.vline(21, 12, 124, W_WOOD_HI)
+    c.rect(42, 12, 4, 124, W_WOOD_MID); c.vline(43, 12, 124, W_WOOD_HI)
+    for ry in range(22, 134, 12):
+        c.rect(22, ry, 22, 3, W_WOOD_HI); c.hline(22, ry + 3, 22, "INK")
+
+    # Center Carpet & Enchanting Pedestal Rug (crimson & gold rune trim)
+    c.rect(96, 134, 128, 28, "QUILT_SH")
+    c.rect(100, 136, 120, 24, "QUILT_MID")
+    c.hline(100, 138, 120, "GOLD_MID"); c.hline(100, 157, 120, "GOLD_MID")
+
+    # Arcane Violet Lanterns hanging left & right of enchanting alcove
+    for lx in (96, 224):
+        c.vline(lx, 14, 18, "STEEL_DARK")
+        c.rect(lx - 4, 32, 9, 2, "STEEL_SH")
+        c.rect(lx - 3, 34, 7, 9, (118, 226, 255, 255))
+        c.rect(lx - 1, 36, 3, 5, "WHT_HI")
+        c.rect(lx - 4, 43, 9, 2, "STEEL_SH")
+        c.draw_glow(lx, 38, 42, (98, 186, 255, 255), max_alpha=46, dither=True)
+
+    # Right: Lapis & Enchanted Book Alcove Pedestal (x=248..298)
+    c.rect(248, 114, 46, 24, W_WOOD_DK)
+    c.rect(250, 116, 42, 20, W_WOOD_SH)
+    c.rect(246, 110, 50, 5, W_WOOD_HI); c.hline(246, 110, 50, "INK")
+    # Glowing Lapis Bowl & Enchanted Purple Book on right desk!
+    c.ellipse(262, 108, 7, 3, "STEEL_MID")
+    c.circle(260, 106, 2.2, (42, 94, 236, 255)); c.circle(264, 106, 2.2, (116, 174, 255, 255))
+    c.rect(274, 103, 14, 7, (142, 76, 228, 255)); c.hline(275, 104, 12, (226, 186, 255, 255))
+    c.vline(280, 103, 7, "GOLD_HI")
+
+    # Center Mystical Glow around Enchanting Table spot!
+    c.draw_glow(160, 108, 68, (158, 92, 248, 255), max_alpha=42, dither=True)
+    return c
+
+
+def gen_v3_farm_tiles():
+    """
+    24x24 Pure 16-Bit Farm Plot Tiles (10 frames!):
+      0: Overgrown Gravel/Weeds (Shovel to clear!)
+      1: Plain Dirt (Hoe to till!)
+      2: Tilled Farmland (Ready for Seeds!)
+      3: Planted Sprout (Stage 1)
+      4: Mid-Growth Leafy (Stage 2)
+      5: Mature Wheat (Golden sheaves!)
+      6: Mature Carrots (Orange tops + green plume!)
+      7: Mature Potatoes (Lush green + golden spuds!)
+      8: Mature Pumpkin (Plump orange MC pumpkin!)
+      9: Moist Watered Overlay Gleam
+    """
+    D_HI, D_MD, D_SH = (146, 104, 70, 255), (114, 78, 52, 255), (76, 48, 34, 255)
+    T_HI, T_MD, T_SH = (110, 72, 46, 255),  (82, 52, 34, 255),  (54, 32, 22, 255)
+    frames = []
+
+    def base_soil(tilled=False):
+        c = PixelCanvas(24, 24)
+        c.rect(1, 10, 22, 13, T_MD if tilled else D_MD)
+        c.hline(1, 10, 22, T_HI if tilled else D_HI)
+        c.hline(1, 22, 22, T_SH if tilled else D_SH)
+        if tilled:
+            for ry in (13, 17, 20):
+                c.hline(2, ry, 20, T_SH)
+        else:
+            for gx, gy in [(5, 13), (11, 16), (17, 13), (8, 19), (16, 20)]:
+                c.p(gx, gy, D_SH); c.p(gx + 1, gy - 1, D_HI)
+        c.hline(1, 9, 22, "INK"); c.hline(1, 23, 22, "INK")
+        c.vline(0, 10, 13, "INK"); c.vline(23, 10, 13, "INK")
+        return c
+
+    # 0: Overgrown Gravel & Weeds (needs Shovel!)
+    c0 = base_soil(False)
+    for rx, ry, r in [(7, 15, 3.2), (16, 17, 3.4), (12, 13, 2.5)]:
+        c0.circle(rx, ry, r, "STEEL_SH"); c0.p(rx - 1, ry - 1, "STEEL_HI")
+    for wx in (5, 11, 18):
+        c0.line(wx, 12, wx - 2, 7, (68, 134, 58, 255))
+        c0.line(wx, 12, wx + 2, 6, (98, 168, 72, 255))
+    frames.append(c0)
+
+    # 1: Clean Plain Dirt (needs Hoe!)
+    frames.append(base_soil(False))
+
+    # 2: Tilled Farmland (ready for Seeds!)
+    frames.append(base_soil(True))
+
+    # 3: Sprout Stage 1
+    c3 = base_soil(True)
+    for sx in (6, 12, 18):
+        c3.vline(sx, 8, 5, (72, 148, 58, 255))
+        c3.p(sx - 1, 8, (124, 204, 84, 255)); c3.p(sx + 1, 9, (124, 204, 84, 255))
+    frames.append(c3)
+
+    # 4: Mid-Growth Stage 2
+    c4 = base_soil(True)
+    for sx in (5, 10, 15, 19):
+        c4.vline(sx, 5, 8, (54, 122, 48, 255))
+        c4.rect(sx - 1, 5, 3, 3, (96, 174, 68, 255))
+        c4.p(sx, 4, (142, 214, 96, 255))
+    frames.append(c4)
+
+    # 5: Mature Wheat!
+    c5 = base_soil(True)
+    for sx in (4, 8, 12, 16, 20):
+        c5.vline(sx, 5, 9, (186, 148, 46, 255))
+        c5.rect(sx - 1, 2, 3, 5, "GOLD_MID")
+        c5.p(sx, 2, "GOLD_HI"); c5.p(sx, 4, "GOLD_HI")
+    frames.append(c5)
+
+    # 6: Mature Carrots!
+    c6 = base_soil(True)
+    for sx in (6, 12, 18):
+        c6.poly([(sx - 2, 10), (sx + 2, 10), (sx, 16)], "FIRE_O")
+        c6.p(sx, 11, "FIRE_Y")
+        c6.line(sx, 10, sx - 2, 5, (64, 148, 56, 255))
+        c6.line(sx, 10, sx + 2, 4, (112, 196, 78, 255))
+        c6.vline(sx, 4, 6, (82, 168, 64, 255))
+    frames.append(c6)
+
+    # 7: Mature Potatoes!
+    c7 = base_soil(True)
+    for sx in (6, 12, 18):
+        c7.ellipse(sx, 14, 3, 2, (206, 164, 92, 255)); c7.p(sx - 1, 13, (238, 204, 132, 255))
+        c7.circle(sx, 7, 3.2, (58, 134, 52, 255)); c7.circle(sx, 6, 2.0, (108, 188, 76, 255))
+    frames.append(c7)
+
+    # 8: Mature Pumpkin!
+    c8 = base_soil(True)
+    c8.line(4, 12, 9, 10, (58, 128, 48, 255))
+    c8.rect(7, 5, 11, 10, (226, 112, 28, 255))
+    c8.vline(10, 5, 10, (176, 76, 18, 255)); c8.vline(14, 5, 10, (176, 76, 18, 255))
+    c8.hline(8, 5, 9, "FIRE_O"); c8.p(9, 7, "FIRE_Y"); c8.p(13, 7, "FIRE_Y")
+    c8.rect(11, 2, 3, 3, (78, 138, 54, 255))
+    c8.hline(7, 15, 11, "INK")
+    frames.append(c8)
+
+    # 9: Watered Moisture Sparkle Overlay
+    c9 = PixelCanvas(24, 24)
+    c9.rect(2, 11, 20, 11, (36, 98, 178, 72))
+    for wx, wy in [(5, 14), (13, 18), (19, 13)]:
+        c9.p(wx, wy, "WAT_HI"); c9.p(wx, wy + 1, "WAT_MID")
+    frames.append(c9)
+    return frames
+
+
+def gen_v3_enchant_table():
+    """48x48 Animated Minecraft Enchanting Table w/ Floating Crimson Spellbook & Glowing Glyphs (4f)!"""
+    frames = []
+    for f in range(4):
+        c = PixelCanvas(48, 48)
+        bob = (0, -2, -3, -1)[f]
+        # Obsidian Base Block (y=24..44)
+        c.rect(8, 24, 32, 20, (34, 22, 54, 255))
+        c.rect(10, 26, 28, 16, (50, 32, 78, 255))
+        c.hline(8, 24, 32, (88, 62, 132, 255))
+        # Iconic Red Velvet Tablecloth + 4 Cyan Diamond Corners!
+        c.rect(10, 24, 28, 6, "RED_MID"); c.hline(12, 24, 24, "RED_HI")
+        c.rect(12, 30, 24, 4, "RED_SH")
+        for dx, dy in [(9, 24), (36, 24), (9, 28), (36, 28)]:
+            c.rect(dx, dy, 3, 3, (72, 236, 246, 255)); c.p(dx, dy, "WHT_HI")
+
+        # Floating Open Crimson/Gold Spellbook!
+        by = 12 + bob
+        c.poly([(13, by + 4), (24, by + 7), (35, by + 4), (35, by + 9), (24, by + 12), (13, by + 9)], "RED_MID")
+        c.poly([(15, by + 2), (24, by + 5), (33, by + 2), (33, by + 7), (24, by + 10), (15, by + 7)], "WHT_HI")
+        c.vline(24, by + 5, 6, "GOLD_MID")
+        c.hline(17, by + 5, 5, "STEEL_MID"); c.hline(26, by + 5, 5, "STEEL_MID")
+
+        # Orbiting Cyan/Gold Arcane Glyphs!
+        glyphs = [(8, 8 + (f % 2)), (38, 10 - (f % 2)), (14, 4 + ((f + 1) % 2)), (33, 5 + (f % 2))]
+        for gx, gy in glyphs:
+            c.p(gx, gy, (132, 232, 255, 255) if (gx + f) % 2 == 0 else "GOLD_HI")
+            c.p(gx + 1, gy, "WHT_HI")
+        c.add_sel_outline("INK")
+        frames.append(c)
+    return frames
+
+
+def gen_v3_bookshelf_prop():
+    """24x24 Individual Minecraft Bookshelf block (drawn progressively up to 15 in Basement!)."""
+    c = PixelCanvas(24, 24)
+    c.rect(1, 1, 22, 22, W_WOOD_MID)
+    c.hline(1, 1, 22, W_WOOD_HI); c.hline(1, 11, 22, W_WOOD_HI); c.hline(1, 21, 22, W_WOOD_SH)
+    c.rect(2, 3, 20, 8, W_WOOD_DK); c.rect(2, 13, 20, 8, W_WOOD_DK)
+    bcols = ["RED_MID", "WAT_MID", "GOLD_MID", (142, 86, 226, 255), (78, 168, 84, 255), "RED_HI"]
+    for row_y in (3, 13):
+        for i, bx in enumerate(range(3, 21, 3)):
+            bh = 6 + ((i + row_y) % 2)
+            c.rect(bx, row_y + (8 - bh), 2, bh, bcols[(i + row_y) % len(bcols)])
+            c.p(bx, row_y + (8 - bh) + 1, "GOLD_HI")
+    c.add_sel_outline("INK")
+    return [c]
+
+
+def gen_v3_trapdoor_prop():
+    """28x14 Wooden Cellar Trapdoor (placed on Workshop floor to enter Basement Enchanting Room!)."""
+    c = PixelCanvas(28, 14)
+    c.rect(2, 2, 24, 10, W_WOOD_SH)
+    c.rect(4, 3, 20, 8, W_WOOD_MID)
+    c.hline(4, 3, 20, W_WOOD_HI)
+    c.vline(10, 3, 8, W_WOOD_DK); c.vline(18, 3, 8, W_WOOD_DK)
+    c.rect(12, 6, 4, 2, "GOLD_HI")  # Brass pull ring!
+    c.add_sel_outline("INK")
+    return [c]
 
 
 def generate_all_v3_world(out_dir: Path):
@@ -800,4 +1147,22 @@ def generate_all_v3_world(out_dir: Path):
     meta["mine_cracks"] = pack_strip(gen_v3_mine_cracks(), out_dir / "mine_cracks.png")
     meta["mine_torch"]  = pack_strip(gen_v3_mine_torch(), out_dir / "mine_torch.png")
     meta["mine_ores"]   = pack_strip(gen_v3_mine_ores(), out_dir / "mine_ores.png")
+
+    # Backyard Farm & Basement Enchanting Sub-Rooms + Props!
+    farm_day = gen_v3_backyard_farm_bg(daytime=True)
+    farm_day.img.save(out_dir / "backyard_farm_bg_day.png")
+    meta["backyard_farm_bg_day"] = {"file": "backyard_farm_bg_day.png", "frameWidth": 320, "frameHeight": 180, "frames": 1, "cols": 1}
+
+    farm_night = gen_v3_backyard_farm_bg(daytime=False)
+    farm_night.img.save(out_dir / "backyard_farm_bg_night.png")
+    meta["backyard_farm_bg_night"] = {"file": "backyard_farm_bg_night.png", "frameWidth": 320, "frameHeight": 180, "frames": 1, "cols": 1}
+
+    base_bg = gen_v3_basement_enchant_bg()
+    base_bg.img.save(out_dir / "basement_enchant_bg.png")
+    meta["basement_enchant_bg"] = {"file": "basement_enchant_bg.png", "frameWidth": 320, "frameHeight": 180, "frames": 1, "cols": 1}
+
+    meta["farm_tiles"]     = pack_strip(gen_v3_farm_tiles(), out_dir / "farm_tiles.png")
+    meta["enchant_table"]  = pack_strip(gen_v3_enchant_table(), out_dir / "enchant_table.png")
+    meta["bookshelf_prop"] = pack_strip(gen_v3_bookshelf_prop(), out_dir / "bookshelf_prop.png")
+    meta["trapdoor_prop"]  = pack_strip(gen_v3_trapdoor_prop(), out_dir / "trapdoor_prop.png")
     return meta

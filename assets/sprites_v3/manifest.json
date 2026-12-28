@@ -107,7 +107,7 @@
       "file": "cave_tiles.png",
       "frameWidth": 16,
       "frameHeight": 16,
-      "frames": 28
+      "frames": 30
     },
     "mine_cracks": {
       "file": "mine_cracks.png",
@@ -125,7 +125,52 @@
       "file": "mine_ores.png",
       "frameWidth": 16,
       "frameHeight": 16,
-      "frames": 12
+      "frames": 13
+    },
+    "backyard_farm_bg_day": {
+      "file": "backyard_farm_bg_day.png",
+      "frameWidth": 320,
+      "frameHeight": 180,
+      "frames": 1,
+      "cols": 1
+    },
+    "backyard_farm_bg_night": {
+      "file": "backyard_farm_bg_night.png",
+      "frameWidth": 320,
+      "frameHeight": 180,
+      "frames": 1,
+      "cols": 1
+    },
+    "basement_enchant_bg": {
+      "file": "basement_enchant_bg.png",
+      "frameWidth": 320,
+      "frameHeight": 180,
+      "frames": 1,
+      "cols": 1
+    },
+    "farm_tiles": {
+      "file": "farm_tiles.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 10
+    },
+    "enchant_table": {
+      "file": "enchant_table.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 4
+    },
+    "bookshelf_prop": {
+      "file": "bookshelf_prop.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frames": 1
+    },
+    "trapdoor_prop": {
+      "file": "trapdoor_prop.png",
+      "frameWidth": 28,
+      "frameHeight": 14,
+      "frames": 1
     },
     "kaela_hub_idle_nocoat": {
       "file": "kaela_hub_idle_nocoat.png",
@@ -697,11 +742,31 @@
     },
     {
       "id": "mine_ores",
-      "label": "All 12 Collectible Cave Ores",
+      "label": "All 13 Collectible Cave Ores",
       "sheet": "mine_ores",
       "start": 0,
-      "end": 11,
+      "end": 12,
       "fps": 4,
+      "loop": true,
+      "category": "Mascots & Props"
+    },
+    {
+      "id": "farm_tiles",
+      "label": "Backyard Farm Plots & Crops",
+      "sheet": "farm_tiles",
+      "start": 0,
+      "end": 9,
+      "fps": 3,
+      "loop": true,
+      "category": "Mascots & Props"
+    },
+    {
+      "id": "enchant_table",
+      "label": "Basement Enchanting Table",
+      "sheet": "enchant_table",
+      "start": 0,
+      "end": 3,
+      "fps": 6,
       "loop": true,
       "category": "Mascots & Props"
     },

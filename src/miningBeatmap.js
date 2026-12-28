@@ -1,24 +1,21 @@
 /**
- * Musical Beatmap for Daytime/Session Cave Mining — "Time to Explore!" (Kaela Kovalskia BGM)
+ * Musical Beatmap for Cave Mining — "Time to Explore!" (Kaela Kovalskia BGM)
  * Exact analyzed timing:
  *   BPM = 126.000 | Beat Period = 0.47619s | 1 Bar = 1.90476s | Offset = 0.0214s
  *   Expedition arc = Bars 0-56 (Beats 0-224, ~1:46.7 ending cleanly on the Bar 56 marimba drop!)
  *
- * Strict MC-Style Weighted RNG per Block Column + Fog-of-War:
- *   - Choose ONE mine per session: Overworld Mineshaft, Deepslate Caverns, or The Nether!
- *   - Every column rolls its rock/ore independently from the mine's Minecraft-inspired RNG table.
- *   - Columns ahead of Kaela stay hidden in dark Fog-of-War until she breaks into them!
- *   - 1-Button (Space / Click / Touch):
- *       * Tap on Beat        -> Multi-hit Pickaxe Mining (2-4 hits matching rock/ore hardness)
- *       * Tap on Dark Cue    -> Slap a flickering Wall Torch onto the tunnel wall
- *       * Hold -> Release    -> Heavy Two-Handed Overhead Pickaxe Power-Cleave on Dense Ore Veins!
+ * Supports BOTH from Day 1:
+ *   - Normal Mode      (25 blocks + 6 Torches across 224 beats)
+ *   - Double-Time (2×) (48 blocks + 6 Torches across the SAME 224-beat song — faster harder beat density for more ores & +35% XP!)
+ *
+ * Strict MC-Style Weighted RNG per Block Column + Lapis Lazuli + Fog-of-War!
  */
 import { MINE_BY_ID, MINES, ORES } from "./gameData.js";
 
 export const MINE_BPM = 126.0;
 export const MINE_BEAT_SEC = 60.0 / MINE_BPM; // 0.47619048s
 export const MINE_OFFSET = 0.0214;
-export const MINE_TOTAL_BEATS = 224; // Bar 56 natural phrase resolution (~106.7s)
+export const MINE_TOTAL_BEATS = 224;
 
 export { MINES };
 
@@ -30,23 +27,18 @@ export function mineSecToBeat(sec) {
   return (sec - MINE_OFFSET) / MINE_BEAT_SEC;
 }
 
-// 25 musical column slots + 6 torch beats synced cleanly to "Time to Explore!" (126 BPM).
-// Every block slot has >= 6 beats before the next event so ANY RNG roll (2-hit, 3-hit, 4-hit, or Hold Vein)
-// fits with zero beat overlap!
-const TIMELINE_EVENTS = [
-  // Section 1: Marimba Intro (Bars 2-7)
+// Normal Timeline: 25 musical column slots + 6 torch cues
+const NORMAL_EVENTS = [
   { kind: "block", beat: 10, span: 6,  introLabel: "TAP ON BEAT TO MINE!" },
   { kind: "block", beat: 16, span: 10 },
   { kind: "torch", beat: 26, label: "GETTING DARK! TAP FOR TORCH!" },
   { kind: "block", beat: 30, span: 6 },
 
-  // Section 2: Main Groove (Bars 8-15)
   { kind: "block", beat: 36, span: 8 },
   { kind: "block", beat: 44, span: 6 },
   { kind: "block", beat: 50, span: 8 },
   { kind: "block", beat: 58, span: 10 },
 
-  // Section 3: Adventurous Melody A (Bars 16-27)
   { kind: "torch", beat: 68 },
   { kind: "block", beat: 72, span: 8 },
   { kind: "block", beat: 80, span: 8 },
@@ -55,7 +47,6 @@ const TIMELINE_EVENTS = [
   { kind: "torch", beat: 104 },
   { kind: "block", beat: 108, span: 6 },
 
-  // Section 4: Adventurous Melody B (Bars 28-39)
   { kind: "block", beat: 114, span: 8 },
   { kind: "block", beat: 122, span: 8 },
   { kind: "block", beat: 130, span: 8 },
@@ -63,7 +54,6 @@ const TIMELINE_EVENTS = [
   { kind: "block", beat: 142, span: 8 },
   { kind: "block", beat: 150, span: 10 },
 
-  // Section 5: Energetic Flute Chorus Climax (Bars 40-55)
   { kind: "torch", beat: 160, label: "DEEP TUNNEL! LIGHT A TORCH!" },
   { kind: "block", beat: 164, span: 6 },
   { kind: "block", beat: 170, span: 6 },
@@ -75,6 +65,43 @@ const TIMELINE_EVENTS = [
   { kind: "block", beat: 210, span: 6 },
   { kind: "block", beat: 216, span: 8 },
 ];
+
+// Double-Time (2x) Timeline: 48 rapid blocks + 6 Torches inside the SAME 224-beat song!
+// Every block gets a tight 4-beat bar (with 0.5-beat double-taps on hard ores & punchy 2-beat Vein holds!).
+function buildDoubleTimeEvents() {
+  const torchSet = new Set([28, 64, 100, 136, 172, 200]);
+  const events = [];
+  let b = 8;
+  let firstBlock = true;
+  while (b <= 218) {
+    if (torchSet.has(b)) {
+      events.push({
+        kind: "torch",
+        beat: b,
+        label: b === 28 ? "2× DARK! TAP TORCH!" : "",
+      });
+      b += 2; // 2 full beats cooldown after single-tap Torch!
+      continue;
+    }
+    // Check if next torch is 6 beats away (give clean 4-beat span + 2-beat gap before torch!)
+    const nextT = [...torchSet].find((t) => t > b && t - b < 4);
+    if (nextT !== undefined) {
+      b = nextT;
+      continue;
+    }
+    events.push({
+      kind: "block",
+      beat: b,
+      span: 4,
+      introLabel: firstBlock ? "2× DOUBLE-TIME MINING!" : "",
+    });
+    firstBlock = false;
+    b += 4;
+  }
+  return events;
+}
+
+const DOUBLE_TIME_EVENTS = buildDoubleTimeEvents();
 
 function rollMineColumn(mine, rng = Math.random) {
   const total = mine.weights.reduce((s, w) => s + w.weight, 0);
@@ -112,36 +139,45 @@ function rollMineColumn(mine, rng = Math.random) {
   };
 }
 
-function buildHitBeats(startBeat, span, hits) {
+function buildHitBeats(startBeat, span, hits, doubleTime) {
+  if (doubleTime) {
+    if (hits <= 2) return [startBeat, startBeat + 1.0];
+    if (hits === 3) return [startBeat, startBeat + 1.0, startBeat + 2.0];
+    // 4-hit tough block in Double-Time: crisp 0.5-beat double-tap burst!
+    return [startBeat, startBeat + 0.5, startBeat + 1.5, startBeat + 2.0];
+  }
   if (hits <= 2) return [startBeat, startBeat + 2];
   if (hits === 3) {
     return span >= 8 ? [startBeat, startBeat + 2, startBeat + 4] : [startBeat, startBeat + 1.5, startBeat + 3];
   }
-  // 4-hit tough block (Deepslate Diamond / Ancient Debris)
   return span >= 8
     ? [startBeat, startBeat + 1, startBeat + 2, startBeat + 4]
     : [startBeat, startBeat + 1, startBeat + 2, startBeat + 3];
 }
 
 /**
- * Generates a strict MC-style RNG Cave Mining beatmap + 25-column tunnel for `mineId`
- * ("mineshaft" | "deepslate" | "nether").
+ * Generates a strict MC-style RNG Cave Mining beatmap + tunnel columns for `mineId`.
+ * Options: `{ doubleTime = false, efficiencyLv = 0 }`.
  */
-export function buildMiningBeatmap(mineId = "mineshaft", rng = Math.random) {
+export function buildMiningBeatmap(mineId = "mineshaft", options = {}, rng = Math.random) {
   const mine = MINE_BY_ID[mineId] || MINES[0];
+  const doubleTime = Boolean(options.doubleTime);
+  const efficiencyLv = options.efficiencyLv || 0;
+  const timeline = doubleTime ? DOUBLE_TIME_EVENTS : NORMAL_EVENTS;
+
   const notes = [];
   const columns = [];
   let colCursor = 0;
 
-  for (const ev of TIMELINE_EVENTS) {
+  for (const ev of timeline) {
     if (ev.kind === "torch") {
       notes.push({
         id: notes.length,
         type: "torch",
         beat: ev.beat,
         endBeat: ev.beat,
-        cueBeats: 2.0,
-        darkStartBeat: ev.beat - 6.0,
+        cueBeats: doubleTime ? 1.5 : 2.0,
+        darkStartBeat: ev.beat - (doubleTime ? 4.5 : 6.0),
         colIndex: Math.max(0, colCursor - 1),
         oreId: null,
         label: ev.label || "",
@@ -160,7 +196,7 @@ export function buildMiningBeatmap(mineId = "mineshaft", rng = Math.random) {
     const oreName = rolled.oreId ? ORES[rolled.oreId].name.toUpperCase() : "";
 
     if (rolled.isVein) {
-      const holdDur = ev.span >= 8 ? 4 : 3;
+      const holdDur = doubleTime ? 2.0 : (ev.span >= 8 ? 4 : 3);
       columns.push({
         colIndex,
         tileIdx: rolled.tileIdx,
@@ -178,13 +214,13 @@ export function buildMiningBeatmap(mineId = "mineshaft", rng = Math.random) {
         type: "vein",
         beat: ev.beat,
         endBeat: ev.beat + holdDur,
-        cueBeats: 2.0,
+        cueBeats: doubleTime ? 1.5 : 2.0,
         colIndex,
         hitIndex: 0,
         hitTotal: 1,
         isBreak: true,
         oreId: rolled.oreId,
-        label: ev.introLabel || (oreName ? `HOLD FOR ${oreName} VEIN!` : ""),
+        label: ev.introLabel || (oreName ? `HOLD FOR ${oreName}!` : ""),
         state: "upcoming",
         judgment: null,
         deltaMs: 0,
@@ -193,7 +229,9 @@ export function buildMiningBeatmap(mineId = "mineshaft", rng = Math.random) {
         dingPlayed: false,
       });
     } else {
-      const beatList = buildHitBeats(ev.beat, ev.span, rolled.hits);
+      // Efficiency II+ shaves 1 hit off hard (3-4 hit) blocks!
+      const effHits = efficiencyLv >= 2 && rolled.hits >= 3 ? rolled.hits - 1 : rolled.hits;
+      const beatList = buildHitBeats(ev.beat, ev.span, effHits, doubleTime);
       columns.push({
         colIndex,
         tileIdx: rolled.tileIdx,
@@ -214,7 +252,7 @@ export function buildMiningBeatmap(mineId = "mineshaft", rng = Math.random) {
           type: "mine",
           beat: b,
           endBeat: b,
-          cueBeats: idx === 0 ? 2.0 : Math.min(1.5, Math.max(0.85, gap * 0.9)),
+          cueBeats: idx === 0 ? (doubleTime ? 1.5 : 2.0) : Math.min(1.4, Math.max(0.45, gap * 0.9)),
           colIndex,
           hitIndex: idx,
           hitTotal: beatList.length,
@@ -232,5 +270,5 @@ export function buildMiningBeatmap(mineId = "mineshaft", rng = Math.random) {
     }
   }
 
-  return { mine, notes, columns };
+  return { mine, notes, columns, doubleTime };
 }

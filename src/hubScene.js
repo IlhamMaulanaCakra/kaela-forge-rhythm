@@ -1,41 +1,76 @@
 /**
- * Pure 16-Bit V3 Retro Interactive Workshop Hub (320x180 pixel canvas + 1280x720 crisp HD UI!)
- * Lore & Daily Loop:
- *   Kaela Kovalskia, the legendary Blacksmith living peacefully in her home & workshop.
- *   - 4-Quarter Daily Cap: 3/4 Active Slots (Mining or Forging in any order!) + 1/4 Mandatory Sleep!
- *     * Slot 0 (Morning) -> Slot 1 (Afternoon) -> Slot 2 (Night) -> Slot 3 (Bedtime: must hang Coat & Sleep!)
- *   - 6 Interactive Stations:
- *     1. Cozy Bed          -> Take 1/4 Sleep (Coat OFF required) -> advances to Next Morning & rolls 2-4 fresh Orders!
- *     2. Capstock          -> Put On / Hang Up Long Coat (required outdoors to enter Mines, must be OFF to sleep!)
- *     3. Front Door        -> Choose 1 Mine per Session (Overworld Mineshaft / Deepslate Caverns / The Nether!)
- *     4. Request Board     -> Open Workshop Ledger (Active Orders up to 8, Chest & Stock, Backpack & Forge Upgrades Shop!)
- *     5. Galon-chan & Rack -> Toggle Practice Mode, Greet Galon-chan & view Forged Gear Trophy Rack!
- *     6. Anvil & Forge     -> Open Forge Queue Planner (pick 1..maxForge items in order; 5-8 unlocks 2x Rush Tempo!)
+ * Pure 16-Bit V3 Retro 3-Room Interactive Home & Workshop Hub (320x180 pixel canvas + 1280x720 HD UI!)
+ * Walkable Pixel Rooms (ZERO day-slot cost for Backyard Farm & Basement Enchanting Room!):
+ *   1. Main Workshop (`room = "workshop"`):
+ *      Bed (1/4 Sleep), Capstock (Coat), Front Door (Mines), Monitor (Orders/Market/Shop),
+ *      Cellar Trapdoor (Basement), Galon-chan & Trophy Rack, Anvil (Forge Queue), Backyard Edge!
+ *   2. Backyard Farm (`room = "farm"`):
+ *      Back Door (Workshop), 6 Interactive MC Farm Plots (Shovel weeds -> Hoe till -> Plant Seeds -> Water -> Harvest!),
+ *      Outdoor Farm Kitchen Stove (Cook & Eat Shift Food Buffs + Select Seed!).
+ *   3. Basement Enchanting Room (`room = "basement"`):
+ *      Cellar Ladder (Workshop), Animated MC Enchanting Table surrounded by 0..15 progressive Bookshelves,
+ *      Lapis & Enchanted Book Pedestal (Apply Market Enchanted Books!).
  */
 import { ParticleSystem } from "./particles.js";
 import { BEAT_SEC } from "./beatmap.js";
-import { ACTIONS_PER_DAY, getDayPhaseMeta, getGearMeta } from "./gameData.js";
+import {
+  ACTIONS_PER_DAY,
+  BOOKSHELF_MAX,
+  CROPS,
+  FOODS,
+  getDayPhaseMeta,
+  getGearMeta,
+} from "./gameData.js";
 
-const STATIONS = [
+const WORKSHOP_STATIONS = [
   { id: "bed",      x: 40,  minX: 16,  maxX: 68,  promptY: 84, label: "COZY BED",                 action: "SPACE  •  Sleep (1/4 Day)" },
   { id: "capstock", x: 88,  minX: 69,  maxX: 103, promptY: 78, label: "CAPSTOCK (COAT STAND)",    action: "SPACE  •  Put On Coat" },
   { id: "door",     x: 124, minX: 104, maxX: 144, promptY: 56, label: "WORKSHOP FRONT DOOR",      action: "SPACE  •  Choose Mine!" },
-  { id: "monitor",  x: 164, minX: 145, maxX: 184, promptY: 88, label: "ORDERS, CHEST & SHOP",     action: "SPACE  •  Open Ledger" },
+  { id: "monitor",  x: 164, minX: 145, maxX: 184, promptY: 88, label: "ORDERS, MARKET & SHOP",    action: "SPACE  •  Open Ledger" },
   { id: "galon",    x: 202, minX: 185, maxX: 218, promptY: 46, label: "TROPHY RACK & GALON-CHAN", action: "SPACE  •  Practice / Greet" },
   { id: "anvil",    x: 246, minX: 219, maxX: 280, promptY: 94, label: "ANVIL & FORGE",            action: "SPACE  •  Plan Forge Queue!" },
+];
+
+const FARM_PLOT_XS = [76, 104, 132, 160, 188, 216]; // 6 plots of 24x24 inside garden bed (y=127)
+const FARM_STATIONS = [
+  { id: "farm_door", x: 32, minX: 8, maxX: 62, promptY: 72, label: "BACK DOOR", action: "SPACE  •  Enter Workshop" },
+  ...FARM_PLOT_XS.map((px, idx) => ({
+    id: `plot_${idx}`,
+    plotIdx: idx,
+    x: px + 12,
+    minX: px - 2,
+    maxX: px + 26,
+    promptY: 112,
+    label: `FARM PLOT #${idx + 1}`,
+    action: "SPACE  •  Tend Plot",
+  })),
+  { id: "kitchen", x: 282, minX: 252, maxX: 312, promptY: 86, label: "FARM KITCHEN & SEEDS", action: "SPACE  •  Cook Food / Seeds" },
+];
+
+const BASEMENT_STATIONS = [
+  { id: "base_stairs",   x: 34,  minX: 8,   maxX: 74,  promptY: 66, label: "CELLAR LADDER",          action: "SPACE  •  Climb to Workshop" },
+  { id: "enchant_table", x: 160, minX: 102, maxX: 218, promptY: 74, label: "MC ENCHANTING TABLE",    action: "SPACE  •  Enchant Gear / Shelves" },
+  { id: "book_desk",     x: 272, minX: 222, maxX: 312, promptY: 92, label: "ENCHANTED BOOK PEDESTAL",action: "SPACE  •  Apply Market Books" },
+];
+
+// Coordinates for up to 15 progressive Minecraft Bookshelves around the Basement Enchanting Table!
+const BOOKSHELF_SLOTS = [
+  [86, 102], [210, 102], [110, 102], [186, 102], [134, 80],
+  [162, 80], [86, 78],   [210, 78],  [110, 78],  [186, 78],
+  [86, 54],  [210, 54],  [110, 54],  [186, 54],  [148, 54],
 ];
 
 const SLEEP_QUIPS = [
   "Even a legendary blacksmith takes her 1/4 rest... Zzz...",
   "No sleep? Nah — 1/4 nap keeps the hammer clanks crispy!",
-  "Dreaming of Ancient Debris veins and S-Rank tips...",
+  "Dreaming of Ancient Debris veins and Fortune III drops...",
   "Zzz... clank... clank... mine... torch... tssss...",
 ];
 
 const GALON_QUIPS = [
-  "Galon-chan reminds you: check the Order Board before picking a Mine!",
-  "Ga-chan bobs happily! Upgrade your Backpack so rare ores fit!",
-  "Don't miss beats or Galon-chan's water turns crimson red!",
+  "Galon-chan reminds you: keep Coal stocked for Forging!",
+  "Ga-chan bobs happily! Plant Backyard crops for free Coins & Food Buffs!",
+  "Mine Coal, Lapis & Quartz for MC XP to enchant gear in the Basement!",
 ];
 
 export class HubScene {
@@ -44,6 +79,7 @@ export class HubScene {
     this.particles = new ParticleSystem();
     this.time = 0;
 
+    this.room = "workshop"; // "workshop" | "farm" | "basement"
     this.x = 46;
     this.y = 88;
     this.facing = 1;
@@ -52,7 +88,7 @@ export class HubScene {
     this.idleQuirkTimer = 4.5;
     this.quirkKind = 0;
 
-    this.walkSpeed = 76;
+    this.walkSpeed = 78;
     this.footstepAccum = 0;
     this.emberAccum = 0;
 
@@ -78,6 +114,7 @@ export class HubScene {
   }
 
   enter(fromStageResult = null, isFreshMorningWake = false) {
+    this.room = "workshop";
     this.state = "idle";
     this.stateTime = 0;
     this.transitionActive = false;
@@ -99,12 +136,12 @@ export class HubScene {
       this.state = "bed_wake";
       this.stateTime = 0;
       this.morningSlipTimer = 6.2;
-      this.morningSlipSummary = `${orderCount} Active Order${orderCount === 1 ? "" : "s"} on the Board  •  3/4 Active Slots Ready!`;
+      this.morningSlipSummary = `${orderCount} Active Order${orderCount === 1 ? "" : "s"}  •  ${this.app.state.inventory.coal || 0} Coal Fuel  •  3/4 Actions Ready!`;
       this.galonMood = "happy";
       this.galonMoodTimer = 3.0;
       this.showBubble(
-        `Day ${this.app.state.dayNumber} Morning! Check the Order Board (${orderCount} orders), grab your Coat & pick a Mine!`,
-        6.0
+        `Day ${this.app.state.dayNumber} Morning! Check Orders/Market, tend the Backyard Farm (free!), or wear Coat to Mine!`,
+        6.2
       );
       return;
     }
@@ -115,14 +152,16 @@ export class HubScene {
       this.galonMood = fromStageResult.rank === "C" ? "angry" : "happy";
       this.galonMoodTimer = 3.2;
       this.particles.spawnSparkles(124, 110, 12, 34, 24);
+      const xpNote = fromStageResult.xpGained > 0 ? ` (+${fromStageResult.xpGained} XP)` : "";
+      const fullNote = fromStageResult.endedByFullBag ? "Backpack filled! " : "";
       if (slotsLeft <= 0) {
         this.showBubble(
-          `Stored ${fromStageResult.bagCount} ores (${fromStageResult.bagSummaryText})! 3/4 day spent — hang up your Coat & take your 1/4 Sleep!`,
+          `${fullNote}Stored ${fromStageResult.bagCount} ores${xpNote}! 3/4 day spent — hang Coat & take 1/4 Sleep (or visit Farm/Basement free)!`,
           6.2
         );
       } else {
         this.showBubble(
-          `Stored ${fromStageResult.bagCount} ores (${fromStageResult.bagSummaryText})! ${slotsLeft} action${slotsLeft === 1 ? "" : "s"} left — Mine again or head to the Anvil!`,
+          `${fullNote}Stored ${fromStageResult.bagCount} ores${xpNote}! ${slotsLeft} action${slotsLeft === 1 ? "" : "s"} left today.`,
           5.8
         );
       }
@@ -134,18 +173,17 @@ export class HubScene {
       this.facing = -1;
       this.galonMood = fromStageResult.rank === "C" ? "angry" : "happy";
       this.galonMoodTimer = 3.4;
-      if (fromStageResult.forgedCount > 0) {
-        this.particles.spawnSparkles(202, 72, 16, 48, 26);
-      }
-      const coinNote = fromStageResult.totalCoinsEarned > 0 ? ` Earned +${fromStageResult.totalCoinsEarned}c!` : "";
+      if (fromStageResult.forgedCount > 0) this.particles.spawnSparkles(202, 72, 16, 48, 26);
+      const coinNote = fromStageResult.totalCoinsEarned > 0 ? ` +${fromStageResult.totalCoinsEarned}c` : "";
+      const xpNote = fromStageResult.xpGained > 0 ? ` +${fromStageResult.xpGained} XP` : "";
       if (slotsLeft <= 0) {
         this.showBubble(
-          `Forged ${fromStageResult.forgedCount}/${fromStageResult.targetCount} gear!${coinNote} 3/4 day done — hang your Coat & Sleep in Bed!`,
+          `Forged ${fromStageResult.forgedCount}/${fromStageResult.targetCount} gear!${coinNote}${xpNote} — 3/4 day done, time to Sleep!`,
           6.0
         );
       } else {
         this.showBubble(
-          `Forged ${fromStageResult.forgedCount}/${fromStageResult.targetCount} gear!${coinNote} ${slotsLeft} action${slotsLeft === 1 ? "" : "s"} left today.`,
+          `Forged ${fromStageResult.forgedCount}/${fromStageResult.targetCount} gear!${coinNote}${xpNote} • ${slotsLeft} action${slotsLeft === 1 ? "" : "s"} left.`,
           5.4
         );
       }
@@ -157,14 +195,52 @@ export class HubScene {
     const phase = getDayPhaseMeta(this.app.state.slotsUsed);
     this.showBubble(
       phase.tired
-        ? `Day ${this.app.state.dayNumber} Bedtime — 3/4 actions spent! Hang Coat & sleep in Bed for Day ${this.app.state.dayNumber + 1}.`
+        ? `Day ${this.app.state.dayNumber} Bedtime — 3/4 actions spent! Farm/Basement are free, then Sleep in Bed.`
         : `Day ${this.app.state.dayNumber} (${phase.label}) — ${slotsLeft}/${ACTIONS_PER_DAY} actions left • ${orderCount} orders waiting.`,
       4.5
     );
   }
 
-  beginMineExit(mineId) {
+  switchRoom(targetRoom) {
+    if (this.transitionActive || this.state === "sleeping" || this.state === "bed_enter") return;
+    if (!["workshop", "farm", "basement"].includes(targetRoom)) return;
+    if (this.room === targetRoom) return;
+
+    this.clickTargetX = null;
+    this.clickStation = null;
+    this.state = "idle";
+    this.stateTime = 0;
+    this.room = targetRoom;
+    this.particles.clear();
+    this.app.audio.playDoorOpen();
+
+    if (targetRoom === "farm") {
+      this.x = 46;
+      this.facing = 1;
+      const sh = this.app.getEquippedTool("shovel");
+      const ho = this.app.getEquippedTool("hoe");
+      this.showBubble(
+        `Backyard Farm (0 Day Cost)! Shovel clears weeds (${sh.durability}d), Hoe tills dirt (${ho.durability}d) — tap any plot or Oven!`,
+        5.0
+      );
+    } else if (targetRoom === "basement") {
+      this.x = 50;
+      this.facing = 1;
+      this.showBubble(
+        `Underground Enchanting Cellar (0 Day Cost)! Level ${this.app.state.xpLevel} • ${this.app.state.inventory.lapis || 0} Lapis • ${this.app.state.bookshelves}/${BOOKSHELF_MAX} Bookshelves.`,
+        5.0
+      );
+    } else {
+      this.x = 164;
+      this.facing = 1;
+      this.showBubble("Back inside Kaela's Workshop!", 2.5);
+    }
+    this.app.updateToolbarUI();
+  }
+
+  beginMineExit(mineId, options = {}) {
     if (this.transitionActive) return;
+    this.room = "workshop";
     this.clickTargetX = null;
     this.clickStation = null;
     this.x = 124;
@@ -172,16 +248,17 @@ export class HubScene {
     this.state = "door_exit";
     this.stateTime = 0;
     this.transitionTarget = "mining";
-    this.transitionPayload = mineId;
+    this.transitionPayload = { mineId, options };
     this.app.audio.playDoorOpen();
     this.galonMood = "happy";
     this.galonMoodTimer = 2.0;
     this.particles.spawnSparkles(124, 96, 12, 30, 36);
-    this.showBubble(`Heading out to ${mineId.toUpperCase()}! Watch the Fog-of-War!`, 2.0);
+    this.showBubble(`Heading to ${mineId.toUpperCase()}${options.doubleTime ? " (2× DOUBLE-TIME!)" : ""}!`, 2.0);
   }
 
-  beginForgeLaunch(queue) {
+  beginForgeLaunch(queue, options = {}) {
     if (this.transitionActive) return;
+    this.room = "workshop";
     this.clickTargetX = null;
     this.clickStation = null;
     this.x = 236;
@@ -189,12 +266,12 @@ export class HubScene {
     this.state = "forge_prep";
     this.stateTime = 0;
     this.transitionTarget = "forge";
-    this.transitionPayload = queue;
+    this.transitionPayload = { queue, options };
     this.galonMood = "happy";
     this.galonMoodTimer = 2.0;
     this.app.audio.playHammerClank("perfect");
     this.particles.spawnSparks(246, 118, 12, "perfect");
-    const rushNote = queue.length > 4 ? " (2× RUSH!)" : "";
+    const rushNote = options.doubleTime || queue.length > 4 ? " (2× RUSH!)" : "";
     this.showBubble(`Firing up the Forge for ${queue.length} piece${queue.length === 1 ? "" : "s"}${rushNote}!`, 1.8);
   }
 
@@ -203,64 +280,101 @@ export class HubScene {
     this.bubbleTimer = dur;
   }
 
+  _getCurrentStations() {
+    if (this.room === "farm") return FARM_STATIONS;
+    if (this.room === "basement") return BASEMENT_STATIONS;
+    return WORKSHOP_STATIONS;
+  }
+
   getActiveStation() {
-    for (const s of STATIONS) {
+    for (const s of this._getCurrentStations()) {
       if (this.x >= s.minX && this.x <= s.maxX) return s;
     }
     return null;
   }
 
   getStationById(id) {
-    return STATIONS.find((s) => s.id === id) || null;
+    return this._getCurrentStations().find((s) => s.id === id) || null;
   }
 
   getGoalSummary() {
+    if (this.room === "farm") {
+      const ripe = (this.app.state.farmPlots || []).filter((p) => p.crop && p.stage >= (CROPS[p.crop]?.growDays || 2)).length;
+      const seedName = CROPS[this.app.selectedSeed]?.seedName || "Seeds";
+      const seedCnt = this.app.state.seeds?.[this.app.selectedSeed] || 0;
+      return ripe > 0
+        ? `Backyard Farm (Free!) • ${ripe} Mature Crop${ripe === 1 ? "" : "s"} Ready to Harvest!`
+        : `Backyard Farm (Free!) • Selected: ${seedName} (${seedCnt}) • Tap plots to tend!`;
+    }
+    if (this.room === "basement") {
+      return `Enchanting Room (Free!) • Lv ${this.app.state.xpLevel} • ${this.app.state.inventory.lapis || 0} Lapis • ${this.app.state.bookshelves}/${BOOKSHELF_MAX} Shelves`;
+    }
+
     const slotsLeft = this.app.getActionsLeft();
-    const orders = this.app.state.orders;
+    const buff = this.app.state.activeBuff ? ` • Buff: ${Object.values(FOODS).find((f) => f.buffId === this.app.state.activeBuff)?.name || "Food"}` : "";
     if (slotsLeft <= 0) {
       return this.app.wearingCoat
-        ? "3/4 Day Done! Hang Coat on Capstock → Take 1/4 Sleep in Bed!"
-        : `3/4 Day Done! Sleep in Bed (1/4) to start Day ${this.app.state.dayNumber + 1}!`;
+        ? "3/4 Day Done! Hang Coat → Sleep in Bed (1/4 Rest)!"
+        : `3/4 Day Done! Sleep in Bed (1/4) for Day ${this.app.state.dayNumber + 1}!`;
     }
-    const craftableOrders = orders.filter((o) => this.app.canCraftOrder(o)).length;
+    const coal = this.app.state.inventory.coal || 0;
+    const craftableOrders = this.app.state.orders.filter((o) => this.app.canCraftOrder(o)).length;
     if (craftableOrders > 0) {
-      return `${slotsLeft}/${ACTIONS_PER_DAY} Actions Left • ${craftableOrders} Order${craftableOrders === 1 ? "" : "s"} Ready at Anvil!`;
+      return `${slotsLeft}/${ACTIONS_PER_DAY} Act • ${craftableOrders} Order${craftableOrders === 1 ? "" : "s"} Ready • Coal: ${coal}${buff}`;
     }
-    if (!this.app.wearingCoat) {
-      return `${slotsLeft}/${ACTIONS_PER_DAY} Actions Left • Check Orders, Wear Coat & Mine!`;
+    return `${slotsLeft}/${ACTIONS_PER_DAY} Act • Coal: ${coal} • Lv ${this.app.state.xpLevel} XP${buff}`;
+  }
+
+  _getFarmPlotActionLabel(plot) {
+    if (!plot) return { sub: "PLOT", main: "TEND", tone: "" };
+    if (plot.state === "weeds") return { sub: "SHOVEL", main: "CLEAR WEEDS", tone: "ready-gold" };
+    if (plot.state === "dirt") return { sub: "HOE", main: "TILL SOIL", tone: "ready-gold" };
+    if (plot.state === "tilled" && !plot.crop) {
+      const c = CROPS[this.app.selectedSeed];
+      const cnt = this.app.state.seeds?.[this.app.selectedSeed] || 0;
+      return { sub: `PLANT (${cnt})`, main: cnt > 0 ? `PLANT ${c.name.toUpperCase()}` : "BUY SEEDS", tone: cnt > 0 ? "ready-cyan" : "" };
     }
-    return `${slotsLeft}/${ACTIONS_PER_DAY} Actions Left • Exit Front Door to pick a Mine!`;
+    const def = CROPS[plot.crop];
+    if (def && plot.stage >= def.growDays) {
+      return { sub: "MATURE!", main: `HARVEST ${def.name.toUpperCase()}`, tone: "ready-gold" };
+    }
+    if (!plot.watered) return { sub: def?.name.toUpperCase() || "CROP", main: "WATER PLOT", tone: "ready-cyan" };
+    return { sub: def?.name.toUpperCase() || "CROP", main: "WATERED ✓", tone: "" };
   }
 
   getPrimaryActionMeta() {
-    if (this.state === "sleeping") {
-      return { sub: "1/4 SLEEP", main: "WAKE UP!", tone: "ready-gold" };
-    }
+    if (this.state === "sleeping") return { sub: "1/4 SLEEP", main: "WAKE UP!", tone: "ready-gold" };
     const st = this.getActiveStation();
-    if (!st) {
-      return { sub: "WORKSHOP", main: "EMOTE", tone: "" };
+    if (!st) return { sub: this.room.toUpperCase(), main: "EMOTE", tone: "" };
+
+    if (this.room === "farm") {
+      if (st.id === "farm_door") return { sub: "BACK DOOR", main: "TO WORKSHOP", tone: "ready-cyan" };
+      if (st.id === "kitchen") return { sub: "FARM STOVE", main: "COOK / SEEDS", tone: "ready-gold" };
+      if (st.plotIdx !== undefined) return this._getFarmPlotActionLabel(this.app.state.farmPlots[st.plotIdx]);
+      return { sub: "FARM", main: "TEND", tone: "" };
     }
+    if (this.room === "basement") {
+      if (st.id === "base_stairs") return { sub: "LADDER", main: "TO WORKSHOP", tone: "ready-cyan" };
+      if (st.id === "enchant_table") return { sub: "ENCHANTING", main: "OPEN TABLE", tone: "ready-gold" };
+      if (st.id === "book_desk") return { sub: "BOOKS", main: "APPLY BOOKS", tone: "ready-cyan" };
+      return { sub: "BASEMENT", main: "INSPECT", tone: "" };
+    }
+
     const tired = this.app.getActionsLeft() <= 0;
     if (st.id === "bed") {
       if (this.app.wearingCoat) return { sub: "COZY BED", main: "HANG COAT 1ST", tone: "" };
       return { sub: "1/4 SLEEP", main: `SLEEP → DAY ${this.app.state.dayNumber + 1}`, tone: "ready-gold" };
     }
-    if (st.id === "capstock") {
-      return { sub: "CAPSTOCK", main: this.app.wearingCoat ? "HANG COAT" : "WEAR COAT", tone: "ready-gold" };
-    }
+    if (st.id === "capstock") return { sub: "CAPSTOCK", main: this.app.wearingCoat ? "HANG COAT" : "WEAR COAT", tone: "ready-gold" };
     if (st.id === "door") {
       if (tired) return { sub: "FRONT DOOR", main: "TOO TIRED!", tone: "" };
       if (!this.app.wearingCoat) return { sub: "FRONT DOOR", main: "NEED COAT!", tone: "" };
       return { sub: "FRONT DOOR", main: "CHOOSE MINE!", tone: "ready-cyan" };
     }
-    if (st.id === "monitor") {
-      return { sub: "LEDGER & SHOP", main: `ORDERS (${this.app.state.orders.length}/8)`, tone: "ready-gold" };
-    }
-    if (st.id === "galon") {
-      return { sub: "GALON-CHAN", main: "GREET / PRAC", tone: "ready-cyan" };
-    }
+    if (st.id === "monitor") return { sub: "LEDGER", main: `ORDERS / MARKET`, tone: "ready-gold" };
+    if (st.id === "galon") return { sub: "GALON-CHAN", main: "GREET / PRAC", tone: "ready-cyan" };
     if (st.id === "anvil") {
-      if (tired) return { sub: "ANVIL & FORGE", main: "TOO TIRED!", tone: "" };
+      if (tired) return { sub: "ANVIL", main: "TOO TIRED!", tone: "" };
       return { sub: "ANVIL & FORGE", main: "FORGE QUEUE!", tone: "ready-gold" };
     }
     return { sub: st.label, main: "INTERACT", tone: "" };
@@ -272,9 +386,7 @@ export class HubScene {
       this._wakeFromBed();
       return;
     }
-    if (["bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) {
-      return;
-    }
+    if (["bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) return;
     const station = this.getActiveStation();
     if (station) this.interactWith(station);
     else this.triggerQuirk();
@@ -286,9 +398,7 @@ export class HubScene {
       this._wakeFromBed();
       return;
     }
-    if (["bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) {
-      return;
-    }
+    if (["bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) return;
     const st = this.getStationById(stationId);
     if (!st) return;
     if (Math.abs(this.x - st.x) < 20) {
@@ -314,25 +424,26 @@ export class HubScene {
       this.app.openLedgerModal("orders");
       return;
     }
+    if (code === "KeyM") {
+      this.app.audio.playUISelect(true);
+      this.app.openLedgerModal("market");
+      return;
+    }
+    if (code === "Digit1") { this.switchRoom("workshop"); return; }
+    if (code === "Digit2") { this.switchRoom("farm"); return; }
+    if (code === "Digit3") { this.switchRoom("basement"); return; }
     if (code === "KeyQ" && (this.state === "idle" || this.state === "quirk")) {
       this.triggerQuirk();
       return;
     }
 
     if (this.state === "sleeping") {
-      if (
-        code === "Space" || code === "KeyE" || code === "Enter" ||
-        code === "ArrowLeft" || code === "ArrowRight" || code === "KeyA" || code === "KeyD"
-      ) {
+      if (["Space", "KeyE", "Enter", "ArrowLeft", "ArrowRight", "KeyA", "KeyD"].includes(code)) {
         this._wakeFromBed();
       }
       return;
     }
-
-    if (["bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) {
-      return;
-    }
-
+    if (["bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) return;
     if (code === "Space" || code === "KeyE" || code === "Enter") {
       this.triggerPrimaryAction();
     }
@@ -340,35 +451,32 @@ export class HubScene {
 
   handlePointerDown(px, py) {
     if (this.transitionActive || this.app.hasOpenModal()) return;
-
     if (this.state === "sleeping") {
       this._wakeFromBed();
       return;
     }
-    if (["bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) {
+    if (["bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) return;
+
+    // Direct tap on Workshop Floor Cellar Trapdoor -> Basement Enchanting Room!
+    if (this.room === "workshop" && px >= 178 && px <= 220 && py >= 140) {
+      this.switchRoom("basement");
       return;
     }
 
-    const clampedX = Math.max(28, Math.min(264, px));
+    const clampedX = Math.max(24, Math.min(286, px));
     let targetStation = null;
-    if (py >= 28) {
-      if (px <= 68) {
-        targetStation = STATIONS[0];
-      } else if (px >= 219) {
-        targetStation = STATIONS[5];
-      } else {
-        for (const s of STATIONS) {
-          if (px >= s.minX && px <= s.maxX) {
-            targetStation = s;
-            break;
-          }
+    if (py >= 26) {
+      for (const s of this._getCurrentStations()) {
+        if (px >= s.minX && px <= s.maxX) {
+          targetStation = s;
+          break;
         }
       }
     }
 
-    this.particles.spawnRing(targetStation ? targetStation.x : clampedX, 134, targetStation ? "#84e8ff" : "#ffe074", 10);
+    this.particles.spawnRing(targetStation ? targetStation.x : clampedX, 136, targetStation ? "#84e8ff" : "#ffe074", 10);
 
-    if (targetStation && Math.abs(this.x - targetStation.x) < 20) {
+    if (targetStation && Math.abs(this.x - targetStation.x) < 22) {
       this.interactWith(targetStation);
     } else {
       this.clickTargetX = targetStation ? targetStation.x : clampedX;
@@ -378,10 +486,8 @@ export class HubScene {
 
   handlePointerDrag(px) {
     if (this.transitionActive || this.app.hasOpenModal()) return;
-    if (["sleeping", "bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) {
-      return;
-    }
-    this.clickTargetX = Math.max(28, Math.min(264, px));
+    if (["sleeping", "bed_enter", "bed_wake", "forge_prep", "coat_swap", "door_exit"].includes(this.state)) return;
+    this.clickTargetX = Math.max(24, Math.min(286, px));
     this.clickStation = null;
   }
 
@@ -392,12 +498,13 @@ export class HubScene {
 
     const report = this.app.advanceToNextMorning();
     this.morningSlipTimer = 6.2;
-    const expNote = report.expiredCount > 0 ? `  •  ${report.expiredCount} expired` : "";
-    this.morningSlipSummary = `+${report.addedCount} New Order${report.addedCount === 1 ? "" : "s"}${expNote}  •  Total: ${this.app.state.orders.length}/8`;
+    const expNote = report.expiredCount > 0 ? ` • ${report.expiredCount} exp` : "";
+    const cropNote = report.maturedCrops > 0 ? ` • ${report.maturedCrops} crops ready!` : "";
+    this.morningSlipSummary = `+${report.addedCount} Orders${expNote}${cropNote} • Market restocked!`;
     this.galonMood = "happy";
     this.galonMoodTimer = 3.0;
     this.showBubble(
-      `Good morning, Day ${this.app.state.dayNumber}! +${report.addedCount} new requests on the board (${this.app.state.orders.length}/8 total). 3/4 action slots ready!`,
+      `Good morning, Day ${this.app.state.dayNumber}! +${report.addedCount} new requests (${this.app.state.orders.length}/8), fresh Market books${cropNote}`,
       5.8
     );
   }
@@ -419,8 +526,51 @@ export class HubScene {
   interactWith(station) {
     this.clickTargetX = null;
     this.clickStation = null;
-    const tired = this.app.getActionsLeft() <= 0;
 
+    // Backyard Farm interactions (0 Day Cost!)
+    if (this.room === "farm") {
+      if (station.id === "farm_door") {
+        this.switchRoom("workshop");
+        return;
+      }
+      if (station.id === "kitchen") {
+        this.app.audio.playUISelect(true);
+        this.app.openKitchenModal();
+        return;
+      }
+      if (station.plotIdx !== undefined) {
+        const res = this.app.interactFarmPlot(station.plotIdx);
+        if (res) {
+          this.particles.spawnText(res.popup, station.x, 118, res.color || "#ffe074");
+          if (res.sparkle) this.particles.spawnSparkles(station.x, 134, 9, 24, 14);
+          if (res.bubble) this.showBubble(res.bubble, 4.2);
+        }
+        return;
+      }
+      return;
+    }
+
+    // Basement Enchanting Room interactions (0 Day Cost!)
+    if (this.room === "basement") {
+      if (station.id === "base_stairs") {
+        this.switchRoom("workshop");
+        return;
+      }
+      if (station.id === "enchant_table") {
+        this.app.audio.playUISelect(true);
+        this.app.openEnchantModal("table");
+        return;
+      }
+      if (station.id === "book_desk") {
+        this.app.audio.playUISelect(true);
+        this.app.openEnchantModal("books");
+        return;
+      }
+      return;
+    }
+
+    // Main Workshop interactions
+    const tired = this.app.getActionsLeft() <= 0;
     if (station.id === "bed") {
       if (this.app.wearingCoat) {
         this.app.audio.playUISelect(false);
@@ -453,7 +603,7 @@ export class HubScene {
         this.galonMood = "angry";
         this.galonMoodTimer = 2.4;
         this.particles.spawnText("NEED 1/4 SLEEP!", 124, 62, "#ff7888");
-        this.showBubble("3/4 daily actions used! Kaela needs her 1/4 sleep — hang up the coat & hit the Bed!", 4.8);
+        this.showBubble("3/4 daily actions used! Hang Coat & Sleep in Bed (Backyard Farm & Basement are still free!).", 4.8);
         return;
       }
       if (!this.app.wearingCoat) {
@@ -461,7 +611,7 @@ export class HubScene {
         this.galonMood = "surprised";
         this.galonMoodTimer = 2.4;
         this.particles.spawnText("PUT ON COAT FIRST!", 106, 68, "#ff9b54");
-        this.showBubble("Chilly in the mines (and hot in the Nether!) — grab my long coat from the Capstock first!", 4.6);
+        this.showBubble("Grab my long coat from the Capstock before heading into the mines!", 4.6);
         return;
       }
       this.app.audio.playUISelect(true);
@@ -490,7 +640,7 @@ export class HubScene {
         this.galonMood = "angry";
         this.galonMoodTimer = 2.4;
         this.particles.spawnText("NEED 1/4 SLEEP!", 242, 84, "#ff7888");
-        this.showBubble("Arms are tired after 3/4 shifts! Hang up your coat & sleep in Bed to recharge for tomorrow.", 4.8);
+        this.showBubble("Arms are tired after 3/4 shifts! Hang Coat & take your 1/4 Sleep in Bed.", 4.8);
         return;
       }
       this.app.audio.playUISelect(true);
@@ -511,22 +661,28 @@ export class HubScene {
 
     const phase = getDayPhaseMeta(this.app.state.slotsUsed);
     this.emberAccum += dt;
-    if (this.emberAccum > (phase.isDay ? 0.55 : 0.22)) {
+    if (this.room === "workshop" && this.emberAccum > (phase.isDay ? 0.55 : 0.22)) {
       this.emberAccum = 0;
       this.particles.spawnEmber(288, 104, phase.isDay ? 0.45 : 0.95);
+    } else if (this.room === "basement" && this.emberAccum > 0.35) {
+      this.emberAccum = 0;
+      this.particles.spawnSparkles(160, 106, 1, 86, 36);
+    } else if (this.room === "farm" && this.emberAccum > 0.50) {
+      this.emberAccum = 0;
+      this.particles.spawnEmber(283, 122, 0.55);
     }
     this.particles.update(dt);
 
     if (this.transitionActive) {
       this.transitionTimer += dt;
-      if (this.transitionTimer >= 0.50) {
+      if (this.transitionTimer >= 0.48) {
         const tgt = this.transitionTarget;
         const payload = this.transitionPayload;
         this.transitionActive = false;
         this.transitionTarget = null;
         this.transitionPayload = null;
-        if (tgt === "mining") this.app.startMiningStage(payload);
-        else if (tgt === "forge") this.app.startForgeStage(payload);
+        if (tgt === "mining") this.app.startMiningStage(payload.mineId, payload.options);
+        else if (tgt === "forge") this.app.startForgeStage(payload.queue, payload.options);
       }
       return;
     }
@@ -539,7 +695,7 @@ export class HubScene {
         this.galonMoodTimer = 2.2;
         this.showBubble(
           this.app.wearingCoat
-            ? "Long coat ON! Galon-chan matched too — Front Door is ready to pick a Mine!"
+            ? "Long coat ON! Ready to enter the Mines!"
             : "Hung the coat back on the Capstock — comfy for forging or sleeping!",
           3.8
         );
@@ -555,9 +711,7 @@ export class HubScene {
       }
       return;
     }
-    if (this.state === "sleeping") {
-      return;
-    }
+    if (this.state === "sleeping") return;
     if (this.state === "bed_wake") {
       if (this.stateTime >= 0.88) {
         this.state = "idle";
@@ -568,14 +722,14 @@ export class HubScene {
       return;
     }
     if (this.state === "door_exit") {
-      if (this.stateTime >= 0.46) {
+      if (this.stateTime >= 0.44) {
         this.transitionActive = true;
         this.transitionTimer = 0;
       }
       return;
     }
     if (this.state === "forge_prep") {
-      if (this.stateTime >= 0.60) {
+      if (this.stateTime >= 0.56) {
         this.transitionActive = true;
         this.transitionTimer = 0;
       }
@@ -611,7 +765,9 @@ export class HubScene {
       this.facing = moveDir;
       this.state = "walk";
       this.idleQuirkTimer = 4.5 + Math.random() * 2.5;
-      this.x = Math.max(28, Math.min(264, this.x + moveDir * this.walkSpeed * dt));
+      const minX = this.room === "workshop" ? 28 : 26;
+      const maxX = this.room === "workshop" ? 264 : 286;
+      this.x = Math.max(minX, Math.min(maxX, this.x + moveDir * this.walkSpeed * dt));
 
       this.footstepAccum += dt;
       if (this.footstepAccum >= 0.28) {
@@ -637,7 +793,7 @@ export class HubScene {
     }
   }
 
-  /** Render pure pixel art Workshop Hub (320x180 V3 Retro!) */
+  /** Render pure pixel art 3-Room Hub (320x180 V3 Retro!) */
   render(ctx) {
     const sprites = this.app.sprites;
     const phase = getDayPhaseMeta(this.app.state.slotsUsed);
@@ -647,7 +803,7 @@ export class HubScene {
 
     ctx.save();
     if (this.transitionActive) {
-      const p = Math.min(1, this.transitionTimer / 0.50);
+      const p = Math.min(1, this.transitionTimer / 0.48);
       const ease = p * p * (3 - 2 * p);
       const scale = 1 + ease * 1.15;
       const focusX = this.transitionTarget === "mining" ? 124 : 246;
@@ -657,58 +813,26 @@ export class HubScene {
       ctx.translate(-focusX * ease - 160 * (1 - ease), -focusY * ease - 90 * (1 - ease));
     }
 
-    // 1. Morning/Afternoon Sunlit vs Night/Bedtime Moonlit Background
-    const bgKey = isDay ? "workshop_hub_bg_day" : "workshop_hub_bg_night";
-    sprites.drawFrame(ctx, bgKey, 0, 0, 0);
+    if (this.room === "farm") {
+      this._renderFarmRoom(ctx, sprites, isDay, phase, coatSuffix);
+    } else if (this.room === "basement") {
+      this._renderBasementRoom(ctx, sprites, coatSuffix);
+    } else {
+      this._renderWorkshopRoom(ctx, sprites, isDay, tired, phase, coatSuffix);
+    }
 
-    // Subtle warm golden afternoon wash on Slot 1!
-    if (phase.tint === "afternoon") {
-      ctx.fillStyle = "rgba(255, 168, 72, 0.11)";
+    this.particles.renderPixels(ctx);
+
+    if (this.transitionActive) {
+      const fade = Math.max(0, (this.transitionTimer - 0.24) / 0.24);
+      ctx.fillStyle = `rgba(18, 12, 26, ${fade})`;
       ctx.fillRect(0, 0, 320, 180);
     }
+    ctx.restore();
+  }
 
-    // 2. Workshop Front Door (0 = Unlocked, 1 = Open Exit, 2 = Padlocked when Tired/0 slots left!)
-    const doorFrame = tired
-      ? 2
-      : (this.state === "door_exit" || (this.transitionActive && this.transitionTarget === "mining") ? 1 : 0);
-    sprites.drawFrame(ctx, "workshop_door", doorFrame, 105, 60);
-
-    // 3. Animated Furnace Fire
-    const fireBase = isDay ? 0 : 4;
-    const fireF = fireBase + (Math.floor(this.time * (isDay ? 5 : 8)) % 4);
-    sprites.drawFrame(ctx, "furnace_fire", fireF, 274, 79, { dw: 40, dh: 32 });
-
-    // 4. Wooden Capstock
-    const capFrame = this.app.wearingCoat ? 1 : 0;
-    sprites.drawFrame(ctx, "capstock", capFrame, 72, 87);
-
-    // 5. Trophy Wall Rack: displays up to 4 recently forged gear pieces from `forgedGallery`!
-    const gallery = this.app.state.forgedGallery || [];
-    const displayGear = gallery.slice(-4);
-    for (let i = 0; i < displayGear.length; i++) {
-      const [mat, shp] = displayGear[i].split("_");
-      const meta = getGearMeta(mat, shp);
-      sprites.drawGear(ctx, meta.materialIdx, meta.shapeIdx, 4, 198, 49 + i * 8);
-    }
-
-    // 6. Pemaloe Penguin Plushie on stool
-    let pemFrame = Math.floor(this.time / BEAT_SEC) % 2;
-    if (this.pemaloeHop > 0) pemFrame = 2;
-    sprites.drawFrame(ctx, "pemaloe", pemFrame, 150, 104);
-
-    // 7. Floating GALON-CHAN
-    const galSheet = `galon_${coatSuffix}`;
-    const galBob = Math.round(Math.sin((this.time / BEAT_SEC) * Math.PI) * 2.2);
-    let galFrame = Math.floor(this.time / BEAT_SEC) % 2;
-    if (this.galonMood === "happy") galFrame = 2 + (Math.floor(this.time * 6) % 2);
-    else if (this.galonMood === "surprised") galFrame = 4;
-    else if (this.galonMood === "angry") galFrame = 5 + (Math.floor(this.time * 8) % 2);
-    sprites.drawFrame(ctx, galSheet, galFrame, 191, 73 + galBob);
-
-    // 8. Kaela 2025 Redebut Hub Sprite
+  _drawKaelaSprite(ctx, sprites, coatSuffix, drawY = this.y) {
     const drawX = Math.round(this.x - 24);
-    const drawY = this.y;
-
     if (this.state === "sleeping") {
       const sf = 1 + (Math.floor(this.stateTime * 2.5) % 4);
       sprites.drawFrame(ctx, "kaela_hub_bed", sf, 11, 75);
@@ -728,7 +852,7 @@ export class HubScene {
       const wf = Math.floor(this.stateTime * 10) % 8;
       sprites.drawFrame(ctx, `kaela_hub_walk_${coatSuffix}`, wf, drawX, drawY);
     } else if (this.state === "forge_prep") {
-      const pf = Math.min(3, Math.floor((this.stateTime / 0.60) * 4));
+      const pf = Math.min(3, Math.floor((this.stateTime / 0.56) * 4));
       sprites.drawFrame(ctx, `kaela_hub_prep_${coatSuffix}`, pf, drawX, drawY);
     } else if (this.state === "walk") {
       const wf = Math.floor(this.stateTime * 10) % 8;
@@ -741,24 +865,124 @@ export class HubScene {
       const idf = Math.floor(this.stateTime * 5) % 6;
       sprites.drawFrame(ctx, `kaela_hub_idle_${coatSuffix}`, idf, drawX, drawY);
     }
-
-    // Little sleepy Zzz bubble above Kaela when 3/4 day is spent and she's walking around!
-    if (tired && this.state !== "sleeping" && this.state !== "bed_enter") {
-      const zf = Math.floor(this.time * 2.5) % 4;
-      sprites.drawFrame(ctx, "zzz_fx", zf, Math.round(this.x + 6), drawY - 4);
-    }
-
-    this.particles.renderPixels(ctx);
-
-    if (this.transitionActive) {
-      const fade = Math.max(0, (this.transitionTimer - 0.25) / 0.25);
-      ctx.fillStyle = `rgba(18, 12, 26, ${fade})`;
-      ctx.fillRect(0, 0, 320, 180);
-    }
-    ctx.restore();
   }
 
-  /** Render razor-sharp 1280x720 UI prompts, 4-Quarter Day Clock & Dialogue! */
+  _renderWorkshopRoom(ctx, sprites, isDay, tired, phase, coatSuffix) {
+    sprites.drawFrame(ctx, isDay ? "workshop_hub_bg_day" : "workshop_hub_bg_night", 0, 0, 0);
+    if (phase.tint === "afternoon") {
+      ctx.fillStyle = "rgba(255, 168, 72, 0.11)";
+      ctx.fillRect(0, 0, 320, 180);
+    }
+
+    const doorFrame = tired
+      ? 2
+      : (this.state === "door_exit" || (this.transitionActive && this.transitionTarget === "mining") ? 1 : 0);
+    sprites.drawFrame(ctx, "workshop_door", doorFrame, 105, 60);
+
+    const fireBase = isDay ? 0 : 4;
+    const fireF = fireBase + (Math.floor(this.time * (isDay ? 5 : 8)) % 4);
+    sprites.drawFrame(ctx, "furnace_fire", fireF, 274, 79, { dw: 40, dh: 32 });
+
+    sprites.drawFrame(ctx, "capstock", this.app.wearingCoat ? 1 : 0, 72, 87);
+
+    // Cellar Trapdoor on wooden workshop floor leading down to Basement Enchanting Room!
+    sprites.drawFrame(ctx, "trapdoor_prop", 0, 184, 152);
+
+    const gallery = this.app.state.forgedGallery || [];
+    const displayGear = gallery.slice(-4);
+    for (let i = 0; i < displayGear.length; i++) {
+      const [mat, shp] = displayGear[i].split("_");
+      const meta = getGearMeta(mat, shp);
+      sprites.drawGear(ctx, meta.materialIdx, meta.shapeIdx, 4, 198, 49 + i * 8);
+    }
+
+    let pemFrame = Math.floor(this.time / BEAT_SEC) % 2;
+    if (this.pemaloeHop > 0) pemFrame = 2;
+    sprites.drawFrame(ctx, "pemaloe", pemFrame, 150, 104);
+
+    const galBob = Math.round(Math.sin((this.time / BEAT_SEC) * Math.PI) * 2.2);
+    let galFrame = Math.floor(this.time / BEAT_SEC) % 2;
+    if (this.galonMood === "happy") galFrame = 2 + (Math.floor(this.time * 6) % 2);
+    else if (this.galonMood === "surprised") galFrame = 4;
+    else if (this.galonMood === "angry") galFrame = 5 + (Math.floor(this.time * 8) % 2);
+    sprites.drawFrame(ctx, `galon_${coatSuffix}`, galFrame, 191, 73 + galBob);
+
+    this._drawKaelaSprite(ctx, sprites, coatSuffix, this.y);
+
+    if (tired && this.state !== "sleeping" && this.state !== "bed_enter") {
+      const zf = Math.floor(this.time * 2.5) % 4;
+      sprites.drawFrame(ctx, "zzz_fx", zf, Math.round(this.x + 6), this.y - 4);
+    }
+  }
+
+  _renderFarmRoom(ctx, sprites, isDay, phase, coatSuffix) {
+    sprites.drawFrame(ctx, isDay ? "backyard_farm_bg_day" : "backyard_farm_bg_night", 0, 0, 0);
+    if (phase.tint === "afternoon") {
+      ctx.fillStyle = "rgba(255, 168, 72, 0.12)";
+      ctx.fillRect(0, 0, 320, 180);
+    }
+
+    // Floating Galon-chan keeping Kaela company in the garden!
+    const galBob = Math.round(Math.sin((this.time / BEAT_SEC) * Math.PI) * 2.2);
+    const galFrame = Math.floor(this.time / BEAT_SEC) % 2;
+    sprites.drawFrame(ctx, `galon_${coatSuffix}`, galFrame, 240, 62 + galBob);
+
+    // Draw Kaela behind the raised garden bed
+    this._drawKaelaSprite(ctx, sprites, coatSuffix, 78);
+
+    // Draw all 6 interactive Minecraft Farm Plots!
+    const plots = this.app.state.farmPlots || [];
+    const activeSt = this.getActiveStation();
+    for (let i = 0; i < FARM_PLOT_XS.length; i++) {
+      const px = FARM_PLOT_XS[i];
+      const py = 126;
+      const plot = plots[i];
+      let tile = 1;
+      if (plot) {
+        if (plot.state === "weeds") tile = 0;
+        else if (plot.state === "dirt") tile = 1;
+        else if (!plot.crop) tile = 2;
+        else {
+          const def = CROPS[plot.crop];
+          if (def && plot.stage >= def.growDays) tile = def.tileIdx;
+          else tile = plot.stage <= 0 ? 3 : 4;
+        }
+      }
+      sprites.drawFrame(ctx, "farm_tiles", tile, px, py);
+      if (plot && plot.watered && plot.crop) {
+        sprites.drawFrame(ctx, "farm_tiles", 9, px, py);
+      }
+      if (activeSt && activeSt.plotIdx === i) {
+        ctx.strokeStyle = "#ffe074";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px - 0.5, py + 8.5, 25, 16);
+      }
+    }
+  }
+
+  _renderBasementRoom(ctx, sprites, coatSuffix) {
+    sprites.drawFrame(ctx, "basement_enchant_bg", 0, 0, 0);
+
+    // Draw progressive Minecraft Bookshelves (0..15) behind the Enchanting Table!
+    const shelves = Math.min(BOOKSHELF_MAX, this.app.state.bookshelves || 0);
+    for (let i = 0; i < shelves; i++) {
+      const [bx, by] = BOOKSHELF_SLOTS[i];
+      sprites.drawFrame(ctx, "bookshelf_prop", 0, bx, by);
+    }
+
+    // Animated Minecraft Enchanting Table w/ hovering spellbook!
+    const ef = Math.floor(this.time * 5.5) % 4;
+    sprites.drawFrame(ctx, "enchant_table", ef, 136, 94);
+
+    // Floating Galon-chan enchanted buddy
+    const galBob = Math.round(Math.sin((this.time / BEAT_SEC) * Math.PI) * 2.2);
+    sprites.drawFrame(ctx, `galon_${coatSuffix}`, 2 + (Math.floor(this.time * 4) % 2), 68, 66 + galBob);
+
+    this._drawKaelaSprite(ctx, sprites, coatSuffix, 88);
+  }
+
+  // ==================== 1280x720 RAZOR-SHARP UI OVERLAY ====================
+
   renderUI(uiCtx) {
     if (this.transitionActive || this.app.hasOpenModal()) return;
 
@@ -781,41 +1005,42 @@ export class HubScene {
         if (st) {
           let act = st.action;
           let accent = "#84e8ff";
-          if (st.id === "bed") {
-            if (this.app.wearingCoat) {
-              act = "Hang Coat on Capstock First!";
-              accent = "#ff9b54";
-            } else {
-              act = `${verb}  •  Sleep to Day ${this.app.state.dayNumber + 1} (1/4 Rest)`;
-              accent = "#e2c8ff";
-            }
-          } else if (st.id === "capstock") {
-            act = this.app.wearingCoat ? `${verb}  •  Hang Coat Up` : `${verb}  •  Wear Long Coat (For Mines!)`;
-            accent = "#ff6b78";
-          } else if (st.id === "door") {
-            if (tired) {
-              act = "3/4 DAY SPENT — SLEEP FIRST!";
-              accent = "#ff7888";
-            } else if (!this.app.wearingCoat) {
-              act = "Wear Coat at Capstock First!";
-              accent = "#ff9b54";
-            } else {
-              act = `${verb}  •  Choose Mine (1/4 Day)`;
-              accent = "#72f2ff";
-            }
-          } else if (st.id === "monitor") {
-            act = `${verb}  •  Orders (${this.app.state.orders.length}/8) • Chest • Shop`;
-            accent = "#ffe074";
-          } else if (st.id === "galon") {
-            act = `${verb}  •  Practice: ${this.app.settings.practiceMode ? "ON" : "OFF"} (Greet Galon)`;
-            accent = "#7de8f5";
-          } else if (st.id === "anvil") {
-            if (tired) {
-              act = "3/4 DAY SPENT — SLEEP FIRST!";
-              accent = "#ff7888";
-            } else {
-              act = `${verb}  •  Plan Forge Queue (Max ${this.app.getMaxForgeSlots()})`;
+          if (this.room === "farm") {
+            if (st.id === "farm_door") {
+              act = `${verb}  •  Return to Workshop`;
+              accent = "#84e8ff";
+            } else if (st.id === "kitchen") {
+              act = `${verb}  •  Cook Food Buffs & Pick Seed`;
               accent = "#ffe074";
+            } else if (st.plotIdx !== undefined) {
+              const meta = this._getFarmPlotActionLabel(this.app.state.farmPlots[st.plotIdx]);
+              act = `${verb}  •  ${meta.main}`;
+              accent = meta.tone === "ready-gold" ? "#ffe074" : "#84e8ff";
+            }
+          } else if (this.room === "basement") {
+            if (st.id === "base_stairs") { act = `${verb}  •  Climb to Workshop`; accent = "#84e8ff"; }
+            else if (st.id === "enchant_table") { act = `${verb}  •  3-Slot Enchanting & Shelves (${this.app.state.bookshelves}/15)`; accent = "#d8a8ff"; }
+            else if (st.id === "book_desk") { act = `${verb}  •  Apply Market Enchanted Books (${this.app.state.books.length})`; accent = "#84e8ff"; }
+          } else {
+            if (st.id === "bed") {
+              if (this.app.wearingCoat) { act = "Hang Coat on Capstock First!"; accent = "#ff9b54"; }
+              else { act = `${verb}  •  Sleep to Day ${this.app.state.dayNumber + 1} (1/4 Rest)`; accent = "#e2c8ff"; }
+            } else if (st.id === "capstock") {
+              act = this.app.wearingCoat ? `${verb}  •  Hang Coat Up` : `${verb}  •  Wear Long Coat (For Mines!)`;
+              accent = "#ff6b78";
+            } else if (st.id === "door") {
+              if (tired) { act = "3/4 DAY SPENT — SLEEP FIRST!"; accent = "#ff7888"; }
+              else if (!this.app.wearingCoat) { act = "Wear Coat at Capstock First!"; accent = "#ff9b54"; }
+              else { act = `${verb}  •  Choose Mine (1/4 Day)`; accent = "#72f2ff"; }
+            } else if (st.id === "monitor") {
+              act = `${verb}  •  Orders (${this.app.state.orders.length}/8) • Market • Tools • Shop`;
+              accent = "#ffe074";
+            } else if (st.id === "galon") {
+              act = `${verb}  •  Practice: ${this.app.settings.practiceMode ? "ON" : "OFF"} (Greet Galon)`;
+              accent = "#7de8f5";
+            } else if (st.id === "anvil") {
+              if (tired) { act = "3/4 DAY SPENT — SLEEP FIRST!"; accent = "#ff7888"; }
+              else { act = `${verb}  •  Forge Queue (Max ${this.app.getMaxForgeSlots()} • Coal: ${this.app.state.inventory.coal || 0})`; accent = "#ffe074"; }
             }
           }
           this._drawPromptUI(uiCtx, st.x * 4, st.promptY * 4, st.label, act, accent, compact ? 1.28 : 1);
@@ -823,12 +1048,22 @@ export class HubScene {
       }
     }
 
+    // Subtle cellar trapdoor label on Workshop floor
+    if (this.room === "workshop" && this.state !== "sleeping") {
+      uiCtx.save();
+      uiCtx.font = compact ? '800 13px "Segoe UI", system-ui, sans-serif' : '800 11px "Segoe UI", system-ui, sans-serif';
+      uiCtx.textAlign = "center";
+      uiCtx.fillStyle = "rgba(216, 168, 255, 0.9)";
+      uiCtx.fillText("▼ BASEMENT", 198 * 4, 171 * 4);
+      uiCtx.restore();
+    }
+
     // 2. Morning Orders Slip Toast
-    if (this.morningSlipTimer > 0 && this.morningSlipSummary) {
+    if (this.morningSlipTimer > 0 && this.morningSlipSummary && this.room === "workshop") {
       const alpha = Math.min(1, this.morningSlipTimer * 1.5);
       uiCtx.save();
       uiCtx.globalAlpha = alpha;
-      const bw = compact ? 680 : 560, bh = compact ? 76 : 66;
+      const bw = compact ? 680 : 580, bh = compact ? 76 : 66;
       const bx = (1280 - bw) / 2, by = compact ? 20 : 72;
       this._roundRect(uiCtx, bx, by, bw, bh, 10);
       uiCtx.fillStyle = "rgba(22, 16, 30, 0.93)";
@@ -847,7 +1082,6 @@ export class HubScene {
       uiCtx.restore();
     }
 
-    // Mobile Portrait renders status, 4-quarter clock & dialogue in the native handheld deck below!
     if (compact) return;
 
     // 3. Dialogue Banner at Bottom
@@ -861,7 +1095,7 @@ export class HubScene {
       uiCtx.fillStyle = "rgba(20, 14, 28, 0.92)";
       uiCtx.fill();
       uiCtx.lineWidth = 2;
-      uiCtx.strokeStyle = phase.isDay ? "#ffd474" : "#c88a70";
+      uiCtx.strokeStyle = this.room === "basement" ? "#c89bff" : (phase.isDay ? "#ffd474" : "#c88a70");
       uiCtx.stroke();
 
       uiCtx.fillStyle = "#fff5e2";
@@ -874,24 +1108,24 @@ export class HubScene {
 
     // 4. Top-Left Controls Pill
     uiCtx.save();
-    this._roundRect(uiCtx, 16, 14, 592, 30, 6);
-    uiCtx.fillStyle = "rgba(18, 12, 26, 0.84)";
+    this._roundRect(uiCtx, 16, 14, 650, 30, 6);
+    uiCtx.fillStyle = "rgba(18, 12, 26, 0.86)";
     uiCtx.fill();
     uiCtx.strokeStyle = "rgba(255, 224, 116, 0.38)";
     uiCtx.lineWidth = 1.5;
     uiCtx.stroke();
 
     uiCtx.fillStyle = "#f2e5f5";
-    uiCtx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+    uiCtx.font = '700 12.5px "Segoe UI", system-ui, sans-serif';
     uiCtx.textAlign = "left";
     uiCtx.textBaseline = "middle";
     const coatTag = this.app.wearingCoat ? "Coat: ON" : "Coat: OFF";
-    uiCtx.fillText(`A/D Walk  •  SPACE Act  •  O Orders/Shop  •  Q Emote  •  ${coatTag}`, 28, 29);
+    uiCtx.fillText(`A/D Walk • SPACE Act • 1 Workshop / 2 Farm / 3 Basement • O Orders • M Market • ${coatTag}`, 26, 29);
     uiCtx.restore();
 
-    // 5. Top-Right 4-Quarter Day Clock & Goal Tracker!
+    // 5. Top-Right 4-Quarter Day Clock + XP Level + Goal Tracker!
     uiCtx.save();
-    const ox = 804, oy = 12, ow = 460, oh = 52;
+    const ox = 796, oy = 12, ow = 468, oh = 52;
     this._roundRect(uiCtx, ox, oy, ow, oh, 8);
     uiCtx.fillStyle = "rgba(18, 12, 26, 0.90)";
     uiCtx.fill();
@@ -903,17 +1137,13 @@ export class HubScene {
     uiCtx.textBaseline = "middle";
     uiCtx.font = '800 13px "Segoe UI", system-ui, sans-serif';
     uiCtx.fillStyle = tired ? "#ff8896" : (phase.isDay ? "#80d4ff" : "#d8b4ff");
-    uiCtx.fillText(`${phase.icon} DAY ${this.app.state.dayNumber} ${phase.label}`, ox + 14, oy + 17);
+    uiCtx.fillText(`${phase.icon} DAY ${this.app.state.dayNumber} ${phase.label}  •  Lv ${this.app.state.xpLevel} XP`, ox + 14, oy + 17);
 
-    // 4-Quarter visual pips (3 Active + 1 Sleep!)
     const used = this.app.state.slotsUsed;
     for (let q = 0; q < 4; q++) {
       const px = ox + ow - 134 + q * 30;
       const py = oy + 9;
-      uiCtx.fillStyle =
-        q === 3
-          ? (tired ? "#e2c8ff" : "#3a2b4d")
-          : (q < used ? "#4e3e5e" : "#ffe074");
+      uiCtx.fillStyle = q === 3 ? (tired ? "#e2c8ff" : "#3a2b4d") : (q < used ? "#4e3e5e" : "#ffe074");
       uiCtx.fillRect(px, py, 24, 14);
       uiCtx.strokeStyle = q === 3 ? "#c89bff" : "#ffe074";
       uiCtx.lineWidth = 1.2;
@@ -925,7 +1155,7 @@ export class HubScene {
     }
 
     uiCtx.textAlign = "left";
-    uiCtx.font = '700 12.5px "Segoe UI", system-ui, sans-serif';
+    uiCtx.font = '700 12px "Segoe UI", system-ui, sans-serif';
     uiCtx.fillStyle = "#fff5e2";
     uiCtx.fillText(this.getGoalSummary(), ox + 14, oy + 38);
     uiCtx.restore();

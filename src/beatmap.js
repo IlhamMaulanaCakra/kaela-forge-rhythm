@@ -204,16 +204,17 @@ function addRushChapter(add, slotIdx, tier, isFirst, isLast) {
 
 /**
  * Builds the exact beatmap for a player's ordered Forge Queue (1..8 gear items).
+ * Setting `forceDoubleTime = true` enables Double-Time 2× Rush density even for 1..4 items from Day 1!
  * Returns `{ notes, chapters, isRush, endBeatLimit }`.
  */
-export function buildForgeQueueBeatmap(queue = []) {
+export function buildForgeQueueBeatmap(queue = [], forceDoubleTime = false) {
   const safeQueue =
     queue && queue.length > 0
       ? queue.slice(0, 8)
       : [{ material: "iron", shape: "sword", materialIdx: 0, shapeIdx: 0, name: "Iron Sword", accent: "#c4d8ee", tier: 0 }];
 
   const count = safeQueue.length;
-  const isRush = count > 4;
+  const isRush = Boolean(forceDoubleTime) || count > 4;
   const notes = [];
   const chapters = [];
   const add = makeNoteFactory(notes);

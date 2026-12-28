@@ -75,7 +75,67 @@ html, body {
 .toolbar-actions {
   display: flex;
   align-items: center;
+  gap: 6px;
+}
+
+.room-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 4px;
+  border-right: 1px solid #3c2a4d;
+}
+
+.ws-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  padding: 8px 12px;
+  background: #1a1226;
+  border-bottom: 1px solid #3c2a4d;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.mob-room-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.mob-room-btn {
+  background: #221730;
+  color: var(--muted);
+  border: 1.5px solid #4d3760;
+  border-radius: 6px;
+  padding: 5px 4px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.mob-room-btn.active {
+  background: #3a264d;
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.ws-xp-bar {
+  height: 8px;
+  background: #140d1d;
+  border: 1px solid #3b6048;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.ws-xp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #52d669, #a6ff8c);
 }
 
 .hud-best {
@@ -865,7 +925,8 @@ html, body {
   .brand span,
   .hud-best,
   #btn-workshop,
-  #btn-ledger {
+  #btn-ledger,
+  #room-nav-desktop {
     display: none !important;
   }
 

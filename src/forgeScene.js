@@ -82,27 +82,34 @@ export class ForgeScene {
     this.earnedRank = "S";
     this.resultAnimTime = 0;
     this.finalSummary = null;
+    this.forceDoubleTime = false;
+    this.activeFoodBuff = null;
   }
 
   get perfectWin() {
-    return this.isRush ? PERFECT_WIN_RUSH : PERFECT_WIN_NORMAL;
+    const base = this.isRush ? PERFECT_WIN_RUSH : PERFECT_WIN_NORMAL;
+    return base + (this.activeFoodBuff === "steady_hands" ? 0.012 : 0);
   }
 
   get goodWin() {
-    return this.isRush ? GOOD_WIN_RUSH : GOOD_WIN_NORMAL;
+    const base = this.isRush ? GOOD_WIN_RUSH : GOOD_WIN_NORMAL;
+    const bonus = this.activeFoodBuff === "steady_hands" ? 0.018 : 0;
+    return Math.min(this.isRush ? 0.165 : 0.195, base + bonus);
   }
 
   get releaseWin() {
-    return this.isRush ? RELEASE_WIN_RUSH : RELEASE_WIN_NORMAL;
+    return (this.isRush ? RELEASE_WIN_RUSH : RELEASE_WIN_NORMAL) + (this.activeFoodBuff === "steady_hands" ? 0.018 : 0);
   }
 
   get currentItem() {
     return this.queue[this.currentQueueIdx] || this.queue[0];
   }
 
-  enter(queue = []) {
+  enter(queue = [], options = {}) {
     this.queue = queue.map((q) => ({ ...q }));
-    const built = buildForgeQueueBeatmap(this.queue);
+    this.forceDoubleTime = Boolean(options.doubleTime);
+    this.activeFoodBuff = this.app.state.activeBuff || null;
+    const built = buildForgeQueueBeatmap(this.queue, this.forceDoubleTime);
     this.notes = built.notes;
     this.chapters = built.chapters;
     this.isRush = built.isRush;
@@ -640,12 +647,21 @@ export class ForgeScene {
 
     this.galonMood = this.earnedRank === "C" ? "angry" : "happy";
 
-    const tipMult = this.earnedRank === "S" ? 1.25 : this.earnedRank === "A" ? 1.1 : this.earnedRank === "B" ? 1.0 : 0.8;
+    const baseTip = this.earnedRank === "S" ? 1.25 : this.earnedRank === "A" ? 1.1 : this.earnedRank === "B" ? 1.0 : 0.8;
+    const rushBonus = this.isRush ? 1.15 : 1.0;
+    const foodCoinBonus = this.activeFoodBuff === "coin_tip" ? 1.25 : 1.0;
+    const tipMult = baseTip * rushBonus * foodCoinBonus;
+    const xpMult = (this.isRush ? 1.35 : 1.0) * (this.activeFoodBuff === "xp_boost" ? 1.30 : 1.0);
+
+    let totalXpEarned = 0;
     const itemOutcomes = this.queue.map((item, idx) => {
       const st = this.itemStats[idx] || { hits: 0, total: 1 };
       const itemAcc = st.total > 0 ? Math.round((st.hits / st.total) * 100) : 100;
       const success = itemAcc >= 45;
       const earnedCoins = success && item.orderId ? Math.round((item.reward * tipMult) / 5) * 5 : 0;
+      if (success) {
+        totalXpEarned += Math.max(1, Math.round((item.forgeXp || 3) * xpMult));
+      }
       return {
         ...item,
         itemAcc,
@@ -669,6 +685,7 @@ export class ForgeScene {
       forgedCount,
       targetCount: this.queue.length,
       totalCoinsEarned,
+      xpGained: totalXpEarned,
     };
 
     this.app.commitForgeResults(this.finalSummary);
