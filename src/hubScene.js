@@ -18,8 +18,12 @@ import {
   BOOKSHELF_MAX,
   CROPS,
   FOODS,
+  doesGearMatchOrder,
   getDayPhaseMeta,
   getGearMeta,
+  getGearStageForQuality,
+  getReputationInfo,
+  getSpareToolAdvice,
 } from "./gameData.js";
 
 const WORKSHOP_STATIONS = [
@@ -48,8 +52,9 @@ const FARM_STATIONS = [
 ];
 
 const BASEMENT_STATIONS = [
-  { id: "base_stairs",   x: 34,  minX: 8,   maxX: 74,  promptY: 66, label: "CELLAR LADDER",          action: "SPACE  •  Climb to Workshop" },
-  { id: "enchant_table", x: 160, minX: 102, maxX: 218, promptY: 74, label: "MC ENCHANTING TABLE",    action: "SPACE  •  Enchant Gear / Shelves" },
+  { id: "base_stairs",   x: 32,  minX: 6,   maxX: 58,  promptY: 66, label: "CELLAR LADDER",          action: "SPACE  •  Climb to Workshop" },
+  { id: "grindstone",    x: 86,  minX: 60,  maxX: 112, promptY: 92, label: "GRINDSTONE",             action: "SPACE  •  Disenchant / Salvage" },
+  { id: "enchant_table", x: 162, minX: 114, maxX: 220, promptY: 74, label: "MC ENCHANTING TABLE",    action: "SPACE  •  Enchant Gear / Shelves" },
   { id: "book_desk",     x: 272, minX: 222, maxX: 312, promptY: 92, label: "ENCHANTED BOOK PEDESTAL",action: "SPACE  •  Apply Market Books" },
 ];
 
@@ -68,9 +73,9 @@ const SLEEP_QUIPS = [
 ];
 
 const GALON_QUIPS = [
-  "Galon-chan reminds you: keep Coal stocked for Forging!",
-  "Ga-chan bobs happily! Plant Backyard crops for free Coins & Food Buffs!",
-  "Mine Coal, Lapis & Quartz for MC XP to enchant gear in the Basement!",
+  "Galon-chan reminds you: forge at least 1 spare Pickaxe so you never break mid-mine!",
+  "Ga-chan bobs happily! Hand forged orders to the Pemaloe Courier to earn Coins & Reputation!",
+  "Mine Coal, Lapis & Quartz for XP — use the Basement Grindstone to salvage Broken Scrap!",
 ];
 
 export class HubScene {
@@ -96,6 +101,7 @@ export class HubScene {
     this.clickStation = null;
 
     this.pemaloeHop = 0;
+    this.deliveryCameo = null; // { timer, duration, item, coins, repDelta, quality, client, coinPopped }
     this.galonMood = "calm";
     this.galonMoodTimer = 0;
     this.galonQuipIdx = 0;
@@ -174,17 +180,19 @@ export class HubScene {
       this.galonMood = fromStageResult.rank === "C" ? "angry" : "happy";
       this.galonMoodTimer = 3.4;
       if (fromStageResult.forgedCount > 0) this.particles.spawnSparkles(202, 72, 16, 48, 26);
-      const coinNote = fromStageResult.totalCoinsEarned > 0 ? ` +${fromStageResult.totalCoinsEarned}c` : "";
       const xpNote = fromStageResult.xpGained > 0 ? ` +${fromStageResult.xpGained} XP` : "";
+      const delivReady = this.getDeliverableOrderCount();
+      const delivHint = delivReady > 0 ? ` • ${delivReady} ready for Pemaloe Courier!` : "";
+      const brokeHint = fromStageResult.brokenCount > 0 ? ` (${fromStageResult.brokenCount} broken → Basement Grindstone)` : "";
       if (slotsLeft <= 0) {
         this.showBubble(
-          `Forged ${fromStageResult.forgedCount}/${fromStageResult.targetCount} gear!${coinNote}${xpNote} — 3/4 day done, time to Sleep!`,
-          6.0
+          `Stored ${fromStageResult.forgedCount}/${fromStageResult.targetCount} gear in Chest!${xpNote}${delivHint}${brokeHint} — 3/4 day done!`,
+          6.4
         );
       } else {
         this.showBubble(
-          `Forged ${fromStageResult.forgedCount}/${fromStageResult.targetCount} gear!${coinNote}${xpNote} • ${slotsLeft} action${slotsLeft === 1 ? "" : "s"} left.`,
-          5.4
+          `Stored ${fromStageResult.forgedCount}/${fromStageResult.targetCount} gear in Chest!${xpNote}${delivHint}${brokeHint}`,
+          5.8
         );
       }
       return;
@@ -275,6 +283,42 @@ export class HubScene {
     this.showBubble(`Firing up the Forge for ${queue.length} piece${queue.length === 1 ? "" : "s"}${rushNote}!`, 1.8);
   }
 
+  getDeliverableOrderCount() {
+    const orders = this.app.state.orders || [];
+    const items = this.app.state.gearItems || [];
+    return orders.filter((o) => items.some((g) => doesGearMatchOrder(g, o))).length;
+  }
+
+  /**
+   * Triggers a live Front-Door Pemaloe Courier hand-off & reaction cameo right inside the Workshop Hub!
+   */
+  playDeliveryCameo({ order, item, coins, repDelta, quality }) {
+    this.room = "workshop";
+    this.deliveryCameo = {
+      timer: 0,
+      duration: 2.55,
+      order,
+      item,
+      coins,
+      repDelta,
+      quality: quality || "standard",
+      coinPopped: false,
+    };
+    this.pemaloeHop = 1.2;
+    this.galonMood = quality === "defective" ? "surprised" : "happy";
+    this.galonMoodTimer = 2.8;
+    const meta = getGearMeta(item.material, item.shape);
+    const repStr = repDelta >= 0 ? `+${repDelta} Rep` : `${repDelta} Rep`;
+    if (quality === "masterwork") {
+      this.showBubble(`Pemaloe Courier cheered! Delivered ★ MASTERWORK ${meta.name} to ${order.client} for +${coins}c (${repStr})!`, 5.2);
+    } else if (quality === "defective") {
+      const pct = Math.round((item.defectPenalty || 0.25) * 100);
+      this.showBubble(`Pemaloe sweated! ${order.client} accepted Defective ${meta.name} (-${pct}%) for +${coins}c (${repStr}).`, 5.2);
+    } else {
+      this.showBubble(`Pemaloe Courier delivered ${meta.name} to ${order.client} for +${coins}c (${repStr})!`, 4.8);
+    }
+  }
+
   showBubble(text, dur = 3.8) {
     this.bubbleText = text;
     this.bubbleTimer = dur;
@@ -312,6 +356,17 @@ export class HubScene {
 
     const slotsLeft = this.app.getActionsLeft();
     const buff = this.app.state.activeBuff ? ` • Buff: ${Object.values(FOODS).find((f) => f.buffId === this.app.state.activeBuff)?.name || "Food"}` : "";
+    const delivReady = this.getDeliverableOrderCount();
+    if (delivReady > 0) {
+      return `📦 ${delivReady} Order${delivReady === 1 ? "" : "s"} Ready! Hand to Pemaloe Courier (Orders) for Coins!`;
+    }
+    const spareAdv = getSpareToolAdvice(this.app.state);
+    if (spareAdv && spareAdv.level === "urgent") {
+      const pick = this.app.getEquippedTool("pickaxe");
+      return pick.material === "wood"
+        ? "⚠ On Wood Backup Pickaxe — Forge or Buy a Pickaxe!"
+        : `⚠ Pickaxe low (${pick.durability}/${pick.maxDurability}) & NO spare — Repair or Forge!`;
+    }
     if (slotsLeft <= 0) {
       return this.app.wearingCoat
         ? "3/4 Day Done! Hang Coat → Sleep in Bed (1/4 Rest)!"
@@ -320,7 +375,7 @@ export class HubScene {
     const coal = this.app.state.inventory.coal || 0;
     const craftableOrders = this.app.state.orders.filter((o) => this.app.canCraftOrder(o)).length;
     if (craftableOrders > 0) {
-      return `${slotsLeft}/${ACTIONS_PER_DAY} Act • ${craftableOrders} Order${craftableOrders === 1 ? "" : "s"} Ready • Coal: ${coal}${buff}`;
+      return `${slotsLeft}/${ACTIONS_PER_DAY} Act • ${craftableOrders} Craftable Order${craftableOrders === 1 ? "" : "s"} • Coal: ${coal}${buff}`;
     }
     return `${slotsLeft}/${ACTIONS_PER_DAY} Act • Coal: ${coal} • Lv ${this.app.state.xpLevel} XP${buff}`;
   }
@@ -355,6 +410,7 @@ export class HubScene {
     }
     if (this.room === "basement") {
       if (st.id === "base_stairs") return { sub: "LADDER", main: "TO WORKSHOP", tone: "ready-cyan" };
+      if (st.id === "grindstone") return { sub: "GRINDSTONE", main: "SALVAGE / XP", tone: "ready-gold" };
       if (st.id === "enchant_table") return { sub: "ENCHANTING", main: "OPEN TABLE", tone: "ready-gold" };
       if (st.id === "book_desk") return { sub: "BOOKS", main: "APPLY BOOKS", tone: "ready-cyan" };
       return { sub: "BASEMENT", main: "INSPECT", tone: "" };
@@ -374,8 +430,8 @@ export class HubScene {
     if (st.id === "monitor") return { sub: "LEDGER", main: `ORDERS / MARKET`, tone: "ready-gold" };
     if (st.id === "galon") return { sub: "GALON-CHAN", main: "GREET / PRAC", tone: "ready-cyan" };
     if (st.id === "anvil") {
-      if (tired) return { sub: "ANVIL", main: "TOO TIRED!", tone: "" };
-      return { sub: "ANVIL & FORGE", main: "FORGE QUEUE!", tone: "ready-gold" };
+      if (tired) return { sub: "ANVIL (FREE)", main: "REPAIR / COMBINE", tone: "ready-cyan" };
+      return { sub: "ANVIL & FORGE", main: "FORGE / REPAIR", tone: "ready-gold" };
     }
     return { sub: st.label, main: "INTERACT", tone: "" };
   }
@@ -556,6 +612,11 @@ export class HubScene {
         this.switchRoom("workshop");
         return;
       }
+      if (station.id === "grindstone") {
+        this.app.audio.playUISelect(true);
+        this.app.openEnchantModal("grindstone");
+        return;
+      }
       if (station.id === "enchant_table") {
         this.app.audio.playUISelect(true);
         this.app.openEnchantModal("table");
@@ -636,11 +697,9 @@ export class HubScene {
       this.showBubble(`Practice Mode ${this.app.settings.practiceMode ? "ON" : "OFF"}!  —  ${q}`, 4.0);
     } else if (station.id === "anvil") {
       if (tired) {
-        this.app.audio.playDoorLocked();
-        this.galonMood = "angry";
-        this.galonMoodTimer = 2.4;
-        this.particles.spawnText("NEED 1/4 SLEEP!", 242, 84, "#ff7888");
-        this.showBubble("Arms are tired after 3/4 shifts! Hang Coat & take your 1/4 Sleep in Bed.", 4.8);
+        // Still allow Anvil Repair & Combine (0 day cost!) even when tired!
+        this.app.audio.playUISelect(true);
+        this.app.openForgeModal(null, "repair");
         return;
       }
       this.app.audio.playUISelect(true);
@@ -652,6 +711,24 @@ export class HubScene {
     this.time += dt;
     this.stateTime += dt;
     if (this.pemaloeHop > 0) this.pemaloeHop = Math.max(0, this.pemaloeHop - dt);
+    if (this.deliveryCameo) {
+      const dc = this.deliveryCameo;
+      dc.timer += dt;
+      if (!dc.coinPopped && dc.timer >= 0.72) {
+        dc.coinPopped = true;
+        const color = dc.quality === "masterwork" ? "#ffe074" : dc.quality === "defective" ? "#ff9b54" : "#84e8ff";
+        const repTxt = dc.repDelta >= 0 ? `+${dc.repDelta} REP` : `${dc.repDelta} REP`;
+        this.particles.spawnText(`+${dc.coins}c  (${repTxt})`, 124, 82, color);
+        if (dc.quality === "masterwork") {
+          this.particles.spawnSparkles(124, 102, 16, 34, 24);
+        } else if (dc.quality === "standard") {
+          this.particles.spawnSparkles(124, 102, 9, 26, 18);
+        }
+      }
+      if (dc.timer >= dc.duration) {
+        this.deliveryCameo = null;
+      }
+    }
     if (this.morningSlipTimer > 0) this.morningSlipTimer = Math.max(0, this.morningSlipTimer - dt);
     if (this.galonMoodTimer > 0) {
       this.galonMoodTimer -= dt;
@@ -874,9 +951,14 @@ export class HubScene {
       ctx.fillRect(0, 0, 320, 180);
     }
 
-    const doorFrame = tired
-      ? 2
-      : (this.state === "door_exit" || (this.transitionActive && this.transitionTarget === "mining") ? 1 : 0);
+    const doorAjarForCourier = this.deliveryCameo && this.deliveryCameo.timer >= 0.55 && this.deliveryCameo.timer <= 1.75;
+    const doorOpeningMine = this.state === "door_exit" || (this.transitionActive && this.transitionTarget === "mining");
+    const doorFrame =
+      doorAjarForCourier || doorOpeningMine
+        ? (isDay ? 1 : 3)
+        : tired
+        ? 2
+        : (isDay ? 0 : 4);
     sprites.drawFrame(ctx, "workshop_door", doorFrame, 105, 60);
 
     const fireBase = isDay ? 0 : 4;
@@ -896,9 +978,43 @@ export class HubScene {
       sprites.drawGear(ctx, meta.materialIdx, meta.shapeIdx, 4, 198, 49 + i * 8);
     }
 
+    let pemX = 150;
+    let pemY = 104;
     let pemFrame = Math.floor(this.time / BEAT_SEC) % 2;
-    if (this.pemaloeHop > 0) pemFrame = 2;
-    sprites.drawFrame(ctx, "pemaloe", pemFrame, 150, 104);
+    let pemFlip = false;
+    if (this.deliveryCameo) {
+      const dc = this.deliveryCameo;
+      const t = dc.timer;
+      if (t < 0.65) {
+        const p = t / 0.65;
+        pemX = Math.round(150 + (116 - 150) * p);
+        pemY = Math.round(104 + (114 - 104) * p - Math.abs(Math.sin(p * Math.PI * 3)) * 6);
+        pemFrame = 2;
+        pemFlip = true;
+      } else if (t < 1.70) {
+        pemX = 116;
+        const reactHop = dc.quality === "defective" ? 0 : Math.abs(Math.sin((t - 0.65) * 14)) * (dc.quality === "masterwork" ? 7 : 4);
+        pemY = Math.round(114 - reactHop);
+        pemFrame = dc.quality === "defective" ? 3 : 2;
+        pemFlip = false;
+      } else {
+        const p = Math.min(1, (t - 1.70) / (dc.duration - 1.70));
+        pemX = Math.round(116 + (150 - 116) * p);
+        pemY = Math.round(114 + (104 - 114) * p - Math.abs(Math.sin(p * Math.PI * 3)) * 5);
+        pemFrame = 2;
+        pemFlip = false;
+      }
+      sprites.drawFrame(ctx, "pemaloe", pemFrame, pemX, pemY, { flipX: pemFlip });
+      // Draw the ACTUAL delivered gear floating with Pemaloe during hand-off!
+      if (t < 1.35 && dc.item) {
+        const meta = getGearMeta(dc.item.material, dc.item.shape);
+        const stg = getGearStageForQuality(dc.quality);
+        sprites.drawGear(ctx, meta.materialIdx, meta.shapeIdx, stg, pemX - 6, pemY - 14, { dw: 36, dh: 18 });
+      }
+    } else {
+      if (this.pemaloeHop > 0) pemFrame = 2;
+      sprites.drawFrame(ctx, "pemaloe", pemFrame, pemX, pemY);
+    }
 
     const galBob = Math.round(Math.sin((this.time / BEAT_SEC) * Math.PI) * 2.2);
     let galFrame = Math.floor(this.time / BEAT_SEC) % 2;
@@ -974,6 +1090,11 @@ export class HubScene {
     const ef = Math.floor(this.time * 5.5) % 4;
     sprites.drawFrame(ctx, "enchant_table", ef, 136, 94);
 
+    // Clickable Minecraft Grindstone (Disenchant for XP & Salvage Broken Scrap!)
+    const activeSt = this.getActiveStation();
+    const gf = activeSt && activeSt.id === "grindstone" ? (Math.floor(this.time * 8) % 2) : 0;
+    sprites.drawFrame(ctx, "grindstone_prop", gf, 70, 108);
+
     // Floating Galon-chan enchanted buddy
     const galBob = Math.round(Math.sin((this.time / BEAT_SEC) * Math.PI) * 2.2);
     sprites.drawFrame(ctx, `galon_${coatSuffix}`, 2 + (Math.floor(this.time * 4) % 2), 68, 66 + galBob);
@@ -1019,6 +1140,7 @@ export class HubScene {
             }
           } else if (this.room === "basement") {
             if (st.id === "base_stairs") { act = `${verb}  •  Climb to Workshop`; accent = "#84e8ff"; }
+            else if (st.id === "grindstone") { act = `${verb}  •  Disenchant for XP / Salvage Broken Scrap`; accent = "#ffe074"; }
             else if (st.id === "enchant_table") { act = `${verb}  •  3-Slot Enchanting & Shelves (${this.app.state.bookshelves}/15)`; accent = "#d8a8ff"; }
             else if (st.id === "book_desk") { act = `${verb}  •  Apply Market Enchanted Books (${this.app.state.books.length})`; accent = "#84e8ff"; }
           } else {
@@ -1039,8 +1161,8 @@ export class HubScene {
               act = `${verb}  •  Practice: ${this.app.settings.practiceMode ? "ON" : "OFF"} (Greet Galon)`;
               accent = "#7de8f5";
             } else if (st.id === "anvil") {
-              if (tired) { act = "3/4 DAY SPENT — SLEEP FIRST!"; accent = "#ff7888"; }
-              else { act = `${verb}  •  Forge Queue (Max ${this.app.getMaxForgeSlots()} • Coal: ${this.app.state.inventory.coal || 0})`; accent = "#ffe074"; }
+              if (tired) { act = `${verb}  •  Anvil Repair & Combine (0 Day Cost!)`; accent = "#84e8ff"; }
+              else { act = `${verb}  •  Forge Queue / Anvil Repair (Max ${this.app.getMaxForgeSlots()} • Coal: ${this.app.state.inventory.coal || 0})`; accent = "#ffe074"; }
             }
           }
           this._drawPromptUI(uiCtx, st.x * 4, st.promptY * 4, st.label, act, accent, compact ? 1.28 : 1);
@@ -1048,13 +1170,21 @@ export class HubScene {
       }
     }
 
-    // Subtle cellar trapdoor label on Workshop floor
+    // Subtle cellar trapdoor label + Pemaloe Courier ready badge on Workshop!
     if (this.room === "workshop" && this.state !== "sleeping") {
       uiCtx.save();
       uiCtx.font = compact ? '800 13px "Segoe UI", system-ui, sans-serif' : '800 11px "Segoe UI", system-ui, sans-serif';
       uiCtx.textAlign = "center";
       uiCtx.fillStyle = "rgba(216, 168, 255, 0.9)";
       uiCtx.fillText("▼ BASEMENT", 198 * 4, 171 * 4);
+
+      const delivCnt = this.getDeliverableOrderCount();
+      if (delivCnt > 0 && !this.deliveryCameo) {
+        const bob = Math.sin(this.time * 6) * 4;
+        uiCtx.fillStyle = "#ffe074";
+        uiCtx.font = compact ? '900 16px "Segoe UI", system-ui, sans-serif' : '900 13px "Segoe UI", system-ui, sans-serif';
+        uiCtx.fillText(`📦 DELIVER (${delivCnt})`, 162 * 4, 100 * 4 + bob);
+      }
       uiCtx.restore();
     }
 
@@ -1135,9 +1265,10 @@ export class HubScene {
 
     uiCtx.textAlign = "left";
     uiCtx.textBaseline = "middle";
-    uiCtx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+    uiCtx.font = '800 12.5px "Segoe UI", system-ui, sans-serif';
+    const repInfo = getReputationInfo(this.app.state.reputation);
     uiCtx.fillStyle = tired ? "#ff8896" : (phase.isDay ? "#80d4ff" : "#d8b4ff");
-    uiCtx.fillText(`${phase.icon} DAY ${this.app.state.dayNumber} ${phase.label}  •  Lv ${this.app.state.xpLevel} XP`, ox + 14, oy + 17);
+    uiCtx.fillText(`${phase.icon} D${this.app.state.dayNumber} ${phase.label} • ${repInfo.title} • Lv${this.app.state.xpLevel}`, ox + 12, oy + 17);
 
     const used = this.app.state.slotsUsed;
     for (let q = 0; q < 4; q++) {
@@ -1157,7 +1288,7 @@ export class HubScene {
     uiCtx.textAlign = "left";
     uiCtx.font = '700 12px "Segoe UI", system-ui, sans-serif';
     uiCtx.fillStyle = "#fff5e2";
-    uiCtx.fillText(this.getGoalSummary(), ox + 14, oy + 38);
+    uiCtx.fillText(this.getGoalSummary(), ox + 14, oy + 38, ow - 26);
     uiCtx.restore();
   }
 

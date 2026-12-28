@@ -1,8 +1,9 @@
 /**
  * Core Game Data, Minecraft-Accurate Gear Recipes (with Coal Fuel!),
- * Market Buy/Sell Economy, Pickaxe Harvest Tiers & Durability,
- * 3 MC Mines (w/ Lapis Lazuli), Minecraft XP & 3-Slot Enchanting Table,
- * Backyard Farm Crops & Cookable Food Buffs, and Daily Orders!
+ * Forging Quality & Defect / Broken Punishments, Shop Reputation Ranks,
+ * Grindstone Disenchant & Scrap Salvage + Anvil Repair & Combine,
+ * 4 Rebalanced MC Mines (Overworld Mineshaft, Badlands Gold Mesa, Deepslate Caverns, The Nether),
+ * Pickaxe Harvest Tiers & Durability, MC XP & 3-Slot Enchanting Table, Backyard Farm & Food Buffs!
  */
 
 export const MAX_ORDERS = 8;
@@ -13,10 +14,10 @@ export const BOOKSHELF_MAX = 15;
 export const BOOKSHELF_COST = 35;
 
 export const MATERIALS = [
-  { id: "iron",      idx: 0, name: "Iron",      accent: "#c4d8ee", tier: 0, coinMult: 1.0,  coalCost: 1, forgeXp: 3 },
-  { id: "gold",      idx: 1, name: "Gold",      accent: "#ffe074", tier: 1, coinMult: 1.55, coalCost: 1, forgeXp: 4 },
-  { id: "diamond",   idx: 2, name: "Diamond",   accent: "#68eef8", tier: 2, coinMult: 3.1,  coalCost: 2, forgeXp: 6 },
-  { id: "netherite", idx: 3, name: "Netherite", accent: "#d8a8ff", tier: 3, coinMult: 6.4,  coalCost: 2, forgeXp: 10 },
+  { id: "iron",      idx: 0, name: "Iron",      accent: "#c4d8ee", tier: 0, coinMult: 1.0,  coalCost: 1, forgeXp: 3, repairOre: "iron" },
+  { id: "gold",      idx: 1, name: "Gold",      accent: "#ffe074", tier: 1, coinMult: 1.55, coalCost: 1, forgeXp: 4, repairOre: "gold" },
+  { id: "diamond",   idx: 2, name: "Diamond",   accent: "#68eef8", tier: 2, coinMult: 3.1,  coalCost: 2, forgeXp: 6, repairOre: "diamond" },
+  { id: "netherite", idx: 3, name: "Netherite", accent: "#d8a8ff", tier: 3, coinMult: 6.4,  coalCost: 2, forgeXp: 10, repairOre: "debris" },
 ];
 
 export const GEAR_SHAPES = [
@@ -31,12 +32,49 @@ export const MATERIAL_BY_ID = Object.fromEntries(MATERIALS.map((m) => [m.id, m])
 export const SHAPE_BY_ID = Object.fromEntries(GEAR_SHAPES.map((s) => [s.id, s]));
 
 /**
+ * Forging Quality Tiers (from beat performance & miss punishments!):
+ *   - masterwork: 0 misses & >= 90% accuracy (+20% delivery tip, +18% market value, +8 Rep!)
+ *   - standard:   clean forge (100% value, +4 Rep!)
+ *   - defective:  failed beats triggered defect (-20% to -50% value cut, -5 Rep on delivery, fixable at Anvil!)
+ *   - broken:     heavy misses shattered the piece (0c unsellable & un-deliverable; salvage at Basement Grindstone for 1 ore + XP!)
+ */
+export const QUALITY_META = {
+  masterwork: { id: "masterwork", label: "Masterwork", short: "★ MASTER", color: "#ffe074", stage: 4 },
+  standard:   { id: "standard",   label: "Standard",   short: "STANDARD", color: "#cfe6ff", stage: 4 },
+  defective:  { id: "defective",  label: "Defective",  short: "DEFECT",   color: "#ff9b54", stage: 5 },
+  broken:     { id: "broken",     label: "Broken",     short: "BROKEN",   color: "#ff6874", stage: 6 },
+};
+
+export function getGearStageForQuality(quality = "standard") {
+  return (QUALITY_META[quality] || QUALITY_META.standard).stage;
+}
+
+/**
+ * Shop Reputation Ranks (raised by Masterwork/Standard deliveries, lowered by Defective deliveries & expired orders!).
+ */
+export const REPUTATION_RANKS = [
+  { min: 0,  title: "Apprentice Smith",   tipBonus: 0.00, color: "#c4d8ee" },
+  { min: 15, title: "Local Artisan",      tipBonus: 0.05, color: "#9ef28c" },
+  { min: 35, title: "Guild Blacksmith",   tipBonus: 0.10, color: "#68eef8" },
+  { min: 60, title: "Legendary Forger",   tipBonus: 0.15, color: "#ffe074" },
+  { min: 90, title: "Kovalskia Master",   tipBonus: 0.20, color: "#d8a8ff" },
+];
+
+export function getReputationInfo(rep = 0) {
+  const val = Math.max(0, Math.min(120, Math.round(rep || 0)));
+  let cur = REPUTATION_RANKS[0];
+  let next = REPUTATION_RANKS[1];
+  for (let i = 0; i < REPUTATION_RANKS.length; i++) {
+    if (val >= REPUTATION_RANKS[i].min) {
+      cur = REPUTATION_RANKS[i];
+      next = REPUTATION_RANKS[i + 1] || null;
+    }
+  }
+  return { rep: val, ...cur, next };
+}
+
+/**
  * Tool Durability & MC Harvest Tier Table (includes free emergency Wooden fallback!).
- * Harvest Levels:
- *   0 = Stone, Coal, Iron (Wood fallback!)
- *   1 = Stone, Coal, Iron, Gold, Lapis, Quartz (Gold Pickaxe — fragile, +15% luck!)
- *   2 = Up to Diamond (Iron Pickaxe!)
- *   3 = ALL incl. Ancient Debris (Diamond & Netherite Pickaxes!)
  */
 export const TOOL_STATS = {
   wood:      { name: "Wooden",    accent: "#cfa070", maxDurability: 24,  harvestLevel: 0, bonusLuck: 0.00 },
@@ -100,6 +138,7 @@ export function getGearMeta(materialId, shapeId) {
     coinMult: 0.4,
     coalCost: 0,
     forgeXp: 1,
+    repairOre: "coal",
   };
   const shp = SHAPE_BY_ID[shapeId] || GEAR_SHAPES[0];
   return {
@@ -115,21 +154,78 @@ export function getGearMeta(materialId, shapeId) {
     tier: mat.tier,
     coalCost: mat.coalCost,
     forgeXp: mat.forgeXp,
+    repairOre: mat.repairOre,
     baseReward: Math.max(25, Math.round((shp.baseCoins * mat.coinMult) / 5) * 5),
   };
 }
 
 let _uidSeq = 1;
-export function createGearItem(materialId, shapeId, enchantments = []) {
+export function createGearItem(materialId, shapeId, enchantments = [], quality = "standard", defectPenalty = 0) {
   const stats = TOOL_STATS[materialId] || TOOL_STATS.iron;
+  const q = QUALITY_META[quality] ? quality : "standard";
+  const pen = q === "broken" ? 1.0 : q === "defective" ? Math.max(0.20, Math.min(0.50, defectPenalty || 0.25)) : 0;
+  const maxDur = stats.maxDurability;
+  const startDur =
+    q === "broken"
+      ? 0
+      : q === "defective"
+      ? Math.max(1, Math.round(maxDur * (1 - pen * 0.6)))
+      : maxDur;
   return {
     uid: `g_${Date.now().toString(36)}_${_uidSeq++}`,
     material: materialId,
     shape: shapeId,
-    durability: stats.maxDurability,
-    maxDurability: stats.maxDurability,
-    enchantments: enchantments.map((e) => ({ id: e.id, level: e.level })),
+    durability: startDur,
+    maxDurability: maxDur,
+    quality: q,
+    defectPenalty: pen,
+    enchantments: (enchantments || []).map((e) => ({ id: e.id, level: e.level })),
   };
+}
+
+/**
+ * Evaluates per-item Forging Quality & Punishment from missed beats & accuracy!
+ * Every missed beat carries a real chance to defect the piece (cutting price -20%..-50%)
+ * or shatter it into unsellable Broken Scrap when multiple beats are blown!
+ */
+export function evaluateForgeQuality(itemStat, rng = Math.random) {
+  const total = Math.max(1, itemStat?.total || 1);
+  const misses = Math.max(0, itemStat?.misses || 0);
+  const acc = Math.round(((itemStat?.hits || 0) / total) * 100);
+  const quenchMissed = Boolean(itemStat?.quenchMissed);
+
+  // Guaranteed Masterwork on flawless high-accuracy forge!
+  if (misses === 0 && acc >= 90) {
+    return { quality: "masterwork", defectPenalty: 0, itemAcc: acc, misses };
+  }
+  if (misses === 0) {
+    return { quality: "standard", defectPenalty: 0, itemAcc: acc, misses };
+  }
+
+  // Severe misses or blown accuracy -> high chance of BROKEN SCRAP (unsellable / un-deliverable)!
+  if (acc < 45) {
+    return { quality: "broken", defectPenalty: 1.0, itemAcc: acc, misses };
+  }
+  const missRatio = misses / total;
+  const breakChance =
+    misses >= 4 || missRatio >= 0.30
+      ? Math.min(0.82, 0.25 + (missRatio - 0.18) * 1.8 + (quenchMissed ? 0.22 : 0))
+      : quenchMissed && misses >= 2
+      ? 0.28
+      : 0;
+  if (breakChance > 0 && rng() < breakChance) {
+    return { quality: "broken", defectPenalty: 1.0, itemAcc: acc, misses };
+  }
+
+  // Any failed beat has a scaling chance to inflict a DEFECT (price cut -20% to -50%)!
+  const defectChance = Math.min(0.95, 0.38 + (misses - 1) * 0.22 + (quenchMissed ? 0.25 : 0));
+  if (rng() < defectChance) {
+    const rawCut = 0.20 + Math.min(0.30, (misses - 1) * 0.08 + (quenchMissed ? 0.10 : 0) + (100 - acc) * 0.0025);
+    const defectPenalty = Math.round(Math.min(0.50, Math.max(0.20, rawCut)) * 20) / 20; // crisp 5% steps: 0.20..0.50
+    return { quality: "defective", defectPenalty, itemAcc: acc, misses };
+  }
+
+  return { quality: "standard", defectPenalty: 0, itemAcc: acc, misses };
 }
 
 // ==================== ENCHANTMENTS & MINECRAFT XP SYSTEM ====================
@@ -201,15 +297,44 @@ export function getEnchantLevel(item, enchId) {
 }
 
 export function getGearSellPrice(item) {
-  if (!item || item.material === "wood") return 0;
+  if (!item || item.material === "wood" || item.quality === "broken") return 0;
   const meta = getGearMeta(item.material, item.shape);
-  let mult = 0.72; // Sell base is below order payout & well below market buy!
+  let mult = 0.72;
   for (const e of item.enchantments || []) {
     const def = ENCHANTMENTS[e.id];
     if (def) mult += def.valueBonusPerLv * e.level * 0.75;
   }
+  const qMult =
+    item.quality === "masterwork"
+      ? 1.18
+      : item.quality === "defective"
+      ? Math.max(0.50, 1 - (item.defectPenalty || 0.25))
+      : 1.0;
   const durRatio = item.maxDurability > 0 ? Math.max(0.35, item.durability / item.maxDurability) : 1;
-  return Math.max(15, Math.round((meta.baseReward * mult * durRatio) / 5) * 5);
+  return Math.max(10, Math.round((meta.baseReward * mult * qMult * durRatio) / 5) * 5);
+}
+
+export function getOrderDeliveryPayout(order, gearItem, reputation = 0, activeFoodBuff = null) {
+  if (!order || !gearItem || gearItem.quality === "broken") return { coins: 0, repDelta: 0, note: "Broken!" };
+  const repInfo = getReputationInfo(reputation);
+  const q = gearItem.quality || "standard";
+  let mult = 1.0 + repInfo.tipBonus;
+  let repDelta = 4;
+
+  if (q === "masterwork") {
+    mult *= 1.20;
+    repDelta = 8;
+  } else if (q === "defective") {
+    mult *= Math.max(0.50, 1 - (gearItem.defectPenalty || 0.25));
+    repDelta = -5;
+  }
+
+  if (activeFoodBuff === "coin_tip") mult *= 1.25;
+
+  // Extra delight bonus if delivering an enchanted piece to an unenchanted order!
+  const enchBonus = !order.requiredEnchant && (gearItem.enchantments?.length || 0) > 0 ? 1.22 : 1.0;
+  const coins = Math.max(15, Math.round((order.reward * mult * enchBonus) / 5) * 5);
+  return { coins, repDelta, quality: q };
 }
 
 export function getToolMarketBuyPrice(materialId, shapeId) {
@@ -235,17 +360,84 @@ export function grantXpToState(state, rawXp) {
     state.xpLevel = (state.xpLevel || 0) + 1;
     levelsUp++;
   }
-  // Mending auto-repair on equipped tools!
   const repair = Math.max(1, Math.floor(pts / 4));
   if (state.equipped) {
     for (const slot of ["pickaxe", "hoe", "shovel"]) {
       const tool = state.equipped[slot];
-      if (tool && getEnchantLevel(tool, "mending") > 0 && tool.durability < tool.maxDurability) {
+      if (tool && tool.quality !== "broken" && getEnchantLevel(tool, "mending") > 0 && tool.durability < tool.maxDurability) {
         tool.durability = Math.min(tool.maxDurability, tool.durability + repair * 2);
       }
     }
   }
   return { gainedXp: pts, levelsUp };
+}
+
+// ==================== GRINDSTONE & ANVIL REPAIR HELPERS ====================
+
+export function getGrindstoneDisenchantXp(item) {
+  if (!item || !item.enchantments || item.enchantments.length === 0) return 0;
+  const lvSum = item.enchantments.reduce((s, e) => s + (e.level || 1), 0);
+  return 6 + lvSum * 8;
+}
+
+export function getGrindstoneSalvage(item) {
+  if (!item || item.quality !== "broken") return null;
+  const mat = MATERIAL_BY_ID[item.material];
+  if (!mat) return null;
+  return {
+    oreId: mat.repairOre,
+    oreQty: 1,
+    xp: 2 + mat.tier,
+  };
+}
+
+export function getAnvilOreRepairInfo(item) {
+  if (!item || item.material === "wood" || item.quality === "broken") return null;
+  const mat = MATERIAL_BY_ID[item.material];
+  if (!mat) return null;
+  const needsDur = item.durability < item.maxDurability;
+  const needsReforge = item.quality === "defective";
+  if (!needsDur && !needsReforge) return null;
+
+  const restoreAmt = item.material === "netherite" ? item.maxDurability : Math.ceil(item.maxDurability * 0.45);
+  return {
+    oreId: mat.repairOre,
+    oreQty: 1,
+    xpLevelCost: needsReforge ? 2 : 1,
+    restoreAmt,
+    fixesDefect: needsReforge,
+  };
+}
+
+export function canCombineToolsOnAnvil(primary, sacrifice) {
+  if (!primary || !sacrifice || primary.uid === sacrifice.uid) return false;
+  if (primary.material === "wood" || primary.quality === "broken" || sacrifice.quality === "broken") return false;
+  return primary.material === sacrifice.material && primary.shape === sacrifice.shape;
+}
+
+export function getSpareToolAdvice(state) {
+  const pick = state.equipped?.pickaxe;
+  const sparePicks = (state.gearItems || []).filter((g) => g.shape === "pickaxe" && g.material !== "wood" && g.quality !== "broken");
+  const hasNetherOrder = (state.orders || []).some((o) => o.material === "netherite");
+  const bestPickTier = Math.max(
+    TOOL_STATS[pick?.material || "wood"]?.harvestLevel || 0,
+    ...sparePicks.map((p) => TOOL_STATS[p.material]?.harvestLevel || 0)
+  );
+
+  if (!pick || pick.material === "wood") {
+    return { level: "urgent", text: "Using Wooden Backup Pickaxe! Forge or buy an Iron/Diamond Pickaxe (plus a spare!) asap." };
+  }
+  const durPct = pick.maxDurability > 0 ? pick.durability / pick.maxDurability : 1;
+  if (durPct <= 0.30 && sparePicks.length === 0) {
+    return { level: "urgent", text: `Equipped ${getGearMeta(pick.material, "pickaxe").name} is low (${pick.durability}/${pick.maxDurability}) with NO spare! Repair at Anvil or forge a spare Pickaxe.` };
+  }
+  if (hasNetherOrder && bestPickTier < 3) {
+    return { level: "warn", text: "Netherite order active! Forge or buy a Diamond Pickaxe so you can mine Ancient Debris in The Nether." };
+  }
+  if (sparePicks.length === 0) {
+    return { level: "tip", text: "Pro Tip: Forge at least 1 spare Pickaxe in Free Craft (or keep extra Coal + Iron) so you never get stuck on Wood mid-mine!" };
+  }
+  return null;
 }
 
 function seededRand(seed) {
@@ -256,11 +448,6 @@ function seededRand(seed) {
   };
 }
 
-/**
- * Classic Minecraft 3-Slot Enchanting Table Offers!
- * Seeded deterministically by `(enchantSeed, shapeId, bookshelves)` so previews stay stable
- * until Kaela performs an enchantment (which increments `enchantSeed`, just like MC!).
- */
 export function getEnchantTableOffers(enchantSeed, shapeId, bookshelves = 0) {
   const shelves = Math.max(0, Math.min(BOOKSHELF_MAX, bookshelves));
   const pool = Object.values(ENCHANTMENTS).filter((e) => e.id !== "mending" && e.shapes.includes(shapeId));
@@ -270,30 +457,9 @@ export function getEnchantTableOffers(enchantSeed, shapeId, bookshelves = 0) {
   const rand = seededRand((enchantSeed * 7919 + shapeHash + shelves * 131) >>> 0);
 
   const slotConfigs = [
-    {
-      slot: 0,
-      lapisCost: 1,
-      levelCost: 1,
-      minLevel: Math.max(1, Math.round(1 + shelves * 0.45)),
-      maxTier: shelves >= 10 ? 2 : 1,
-      secondChance: 0.08,
-    },
-    {
-      slot: 1,
-      lapisCost: 2,
-      levelCost: 2,
-      minLevel: Math.max(4, Math.round(4 + shelves * 0.95)),
-      maxTier: shelves >= 6 ? 2 : 1,
-      secondChance: 0.22 + shelves * 0.015,
-    },
-    {
-      slot: 2,
-      lapisCost: 3,
-      levelCost: 3,
-      minLevel: Math.max(7, Math.round(7 + shelves * 1.53)), // 15 shelves -> Level 30!
-      maxTier: shelves >= 11 ? 3 : shelves >= 4 ? 2 : 1,
-      secondChance: 0.35 + shelves * 0.025,
-    },
+    { slot: 0, lapisCost: 1, levelCost: 1, minLevel: Math.max(1, Math.round(1 + shelves * 0.45)), maxTier: shelves >= 10 ? 2 : 1, secondChance: 0.08 },
+    { slot: 1, lapisCost: 2, levelCost: 2, minLevel: Math.max(4, Math.round(4 + shelves * 0.95)), maxTier: shelves >= 6 ? 2 : 1, secondChance: 0.22 + shelves * 0.015 },
+    { slot: 2, lapisCost: 3, levelCost: 3, minLevel: Math.max(7, Math.round(7 + shelves * 1.53)), maxTier: shelves >= 11 ? 3 : shelves >= 4 ? 2 : 1, secondChance: 0.35 + shelves * 0.025 },
   ];
 
   return slotConfigs.map((cfg) => {
@@ -309,16 +475,12 @@ export function getEnchantTableOffers(enchantSeed, shapeId, bookshelves = 0) {
       const secLv = Math.min(secDef.maxLevel, Math.max(1, Math.ceil(rand() * Math.max(1, cfg.maxTier - 1))));
       result.push({ id: secDef.id, level: secLv });
     }
-    return {
-      ...cfg,
-      clue: `${primaryDef.name} ${romanNum(primaryLv)} ...?`,
-      result,
-    };
+    return { ...cfg, clue: `${primaryDef.name} ${romanNum(primaryLv)} ...?`, result };
   });
 }
 
 export function applyEnchantToItem(item, ench) {
-  if (!item) return false;
+  if (!item || item.quality === "broken") return false;
   const def = ENCHANTMENTS[ench.id];
   if (!def || !def.shapes.includes(item.shape)) return false;
   const list = item.enchantments || (item.enchantments = []);
@@ -360,13 +522,6 @@ export function generateMarketBooks(dayNumber) {
 
 // ==================== MC-ACCURATE RECIPES (WITH COAL FUEL!) ====================
 
-/**
- * Minecraft-Accurate Forging Recipes + Essential Coal Fuel:
- *   - Iron / Gold: exact MC ore count + 1 Coal
- *   - Diamond: exact MC ore count + 2 Coal
- *   - Netherite: (1 stocked Diamond Gear OR raw Diamonds) + 4 Gold + 4 Ancient Debris + 2 Coal!
- *     (Upgrading a stocked Diamond Gear preserves its Enchantments, just like MC!)
- */
 export function getGearRecipe(materialId, shapeId) {
   const mat = MATERIAL_BY_ID[materialId] || MATERIALS[0];
   const shp = SHAPE_BY_ID[shapeId] || GEAR_SHAPES[0];
@@ -396,9 +551,11 @@ export function formatOreCost(oreCost) {
 export function checkCraftAffordability(inventory, gearItems, materialId, shapeId) {
   const rec = getGearRecipe(materialId, shapeId);
 
-  // Prefer upgrading a stocked Diamond gear item for Netherite (preserves its enchantments!)
+  // Prefer upgrading a stocked intact Diamond gear item for Netherite (preserves enchantments!)
   if (rec.upgradeBaseShape && Array.isArray(gearItems)) {
-    const baseItem = gearItems.find((g) => g.material === "diamond" && g.shape === rec.upgradeBaseShape);
+    const baseItem = gearItems.find(
+      (g) => g.material === "diamond" && g.shape === rec.upgradeBaseShape && g.quality !== "broken"
+    );
     if (baseItem) {
       let ok = true;
       for (const [ore, amt] of Object.entries(rec.upgradeOres)) {
@@ -505,23 +662,23 @@ export const FOODS = {
     recipe: { crops: { pumpkin: 1, wheat: 1 }, ores: {} },
     recipeText: "1 Pumpkin + 1 Wheat",
     buffId: "coin_tip",
-    buffLabel: "+25% Order Coin Payout on Next Forge",
+    buffLabel: "+25% Coin Payout on Next Order Delivery",
   },
 };
 export const FOOD_LIST = ["bread", "baked_potato", "golden_carrot", "pumpkin_pie"];
 
 export function createStarterFarmPlots() {
   return [
-    { id: 0, state: "dirt",   crop: null, stage: 0, watered: false },
-    { id: 1, state: "dirt",   crop: null, stage: 0, watered: false },
-    { id: 2, state: "dirt",   crop: null, stage: 0, watered: false },
-    { id: 3, state: "weeds",  crop: null, stage: 0, watered: false },
-    { id: 4, state: "weeds",  crop: null, stage: 0, watered: false },
-    { id: 5, state: "weeds",  crop: null, stage: 0, watered: false },
+    { id: 0, state: "dirt",  crop: null, stage: 0, watered: false },
+    { id: 1, state: "dirt",  crop: null, stage: 0, watered: false },
+    { id: 2, state: "dirt",  crop: null, stage: 0, watered: false },
+    { id: 3, state: "weeds", crop: null, stage: 0, watered: false },
+    { id: 4, state: "weeds", crop: null, stage: 0, watered: false },
+    { id: 5, state: "weeds", crop: null, stage: 0, watered: false },
   ];
 }
 
-// ==================== 3 MINECRAFT MINES (WITH LAPIS LAZULI!) ====================
+// ==================== 4 REBALANCED MINECRAFT MINES (LORE-ACCURATE!) ====================
 
 export const MINES = [
   {
@@ -529,7 +686,7 @@ export const MINES = [
     name: "Overworld Mineshaft",
     shortName: "Mineshaft",
     depthLabel: "Y = 16 .. 48",
-    subtitle: "Coal fuel, Iron, Gold, rare Lapis & slim Diamond chance!",
+    subtitle: "Best for Coal fuel & Iron! Light Gold, rare Lapis & ultra-rare Diamond.",
     accent: "#c4d8ee",
     bgColor: "#202330",
     stoneTile: 0,
@@ -538,15 +695,39 @@ export const MINES = [
     hasBeams: true,
     darknessLevel: 0.78,
     oreTiles: { coal: 2, iron: 3, gold: 4, lapis: 28, diamond: 24 },
-    usefulFor: ["iron", "gold", "diamond"],
-    dropsLabel: "Coal • Iron • Gold • Rare Lapis & Diamond",
+    usefulFor: ["iron", "gold"],
+    dropsLabel: "High Coal & Iron • Light Gold • Rare Lapis • Ultra-Rare Diamond",
     weights: [
-      { ore: null,      weight: 33, hits: 2, vein: false, yieldMin: 0, yieldMax: 0 },
-      { ore: "coal",    weight: 24, hits: 2, vein: false, yieldMin: 1, yieldMax: 2 },
-      { ore: "iron",    weight: 26, hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
-      { ore: "gold",    weight: 9,  hits: 3, vein: false, yieldMin: 1, yieldMax: 1 },
-      { ore: "lapis",   weight: 5,  hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
-      { ore: "diamond", weight: 3,  hits: 1, vein: true,  yieldMin: 1, yieldMax: 1 },
+      { ore: null,      weight: 33,  hits: 2, vein: false, yieldMin: 0, yieldMax: 0 },
+      { ore: "coal",    weight: 28,  hits: 2, vein: false, yieldMin: 1, yieldMax: 2 },
+      { ore: "iron",    weight: 28,  hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
+      { ore: "gold",    weight: 5.5, hits: 3, vein: false, yieldMin: 1, yieldMax: 1 },
+      { ore: "lapis",   weight: 4,   hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
+      { ore: "diamond", weight: 1.5, hits: 1, vein: true,  yieldMin: 1, yieldMax: 1 },
+    ],
+  },
+  {
+    id: "badlands",
+    name: "Badlands Gold Mesa",
+    shortName: "Badlands",
+    depthLabel: "Y = 32 .. 80",
+    subtitle: "MC-lore Terracotta Mesa Mineshaft! Rich in Gold (for Netherite & Golden Carrots) + Coal & Iron.",
+    accent: "#ffae62",
+    bgColor: "#2d1a14",
+    stoneTile: 30,
+    wallTile: 31,
+    floorAccentTile: 30,
+    hasBeams: true,
+    darknessLevel: 0.68,
+    oreTiles: { gold: 32, gold_vein: 33, coal: 34, iron: 35 },
+    usefulFor: ["gold", "netherite", "iron"],
+    dropsLabel: "Abundant Gold & Veins • Coal Fuel • Iron • Zero Diamond",
+    weights: [
+      { ore: null,   weight: 38, hits: 2, vein: false, yieldMin: 0, yieldMax: 0 },
+      { ore: "gold", weight: 24, hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
+      { ore: "gold", weight: 6,  hits: 1, vein: true,  yieldMin: 2, yieldMax: 2 },
+      { ore: "coal", weight: 18, hits: 2, vein: false, yieldMin: 1, yieldMax: 2 },
+      { ore: "iron", weight: 14, hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
     ],
   },
   {
@@ -554,7 +735,7 @@ export const MINES = [
     name: "Deepslate Caverns",
     shortName: "Deepslate",
     depthLabel: "Y = -58",
-    subtitle: "Tough deep slate rich in Iron, Gold, Lapis Lazuli & Diamond Veins!",
+    subtitle: "Harsh deep slate (0 Coal): prime Lapis Lazuli & tighter MC-rate Diamond veins (~2.5/run)!",
     accent: "#68eef8",
     bgColor: "#141828",
     stoneTile: 15,
@@ -563,15 +744,15 @@ export const MINES = [
     hasBeams: false,
     darknessLevel: 0.90,
     oreTiles: { iron: 25, gold: 17, lapis: 29, diamond: 18, diamond_vein: 19 },
-    usefulFor: ["diamond", "gold", "iron"],
-    dropsLabel: "Iron • Gold • Lapis Lazuli • Diamond Veins",
+    usefulFor: ["diamond"],
+    dropsLabel: "Common Lapis & Iron • Tight Diamond (~2.5/run) • Low Gold • 0 Coal",
     weights: [
-      { ore: null,      weight: 40, hits: 3, vein: false, yieldMin: 0, yieldMax: 0 },
-      { ore: "iron",    weight: 19, hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
-      { ore: "gold",    weight: 14, hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
-      { ore: "lapis",   weight: 11, hits: 3, vein: false, yieldMin: 2, yieldMax: 3 },
-      { ore: "diamond", weight: 11, hits: 4, vein: false, yieldMin: 1, yieldMax: 1 },
-      { ore: "diamond", weight: 5,  hits: 1, vein: true,  yieldMin: 2, yieldMax: 2 },
+      { ore: null,      weight: 50,  hits: 3, vein: false, yieldMin: 0, yieldMax: 0 },
+      { ore: "iron",    weight: 18,  hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
+      { ore: "lapis",   weight: 14,  hits: 3, vein: false, yieldMin: 2, yieldMax: 3 },
+      { ore: "gold",    weight: 8,   hits: 3, vein: false, yieldMin: 1, yieldMax: 1 },
+      { ore: "diamond", weight: 7.5, hits: 4, vein: false, yieldMin: 1, yieldMax: 1 },
+      { ore: "diamond", weight: 2.5, hits: 1, vein: true,  yieldMin: 1, yieldMax: 2 },
     ],
   },
   {
@@ -579,7 +760,7 @@ export const MINES = [
     name: "The Nether",
     shortName: "The Nether",
     depthLabel: "Y = 15 (Lava Sea)",
-    subtitle: "High-XP Quartz, Nether Gold & Ancient Debris (Diamond Pickaxe required for Debris!)",
+    subtitle: "High-XP Quartz, Nether Gold & rare Ancient Debris (~1.8/run — Diamond Pickaxe required!)",
     accent: "#ff7466",
     bgColor: "#261218",
     stoneTile: 5,
@@ -588,14 +769,14 @@ export const MINES = [
     hasBeams: false,
     darknessLevel: 0.72,
     oreTiles: { quartz: 7, gold: 26, gold_vein: 9, debris: 14 },
-    usefulFor: ["netherite", "gold"],
-    dropsLabel: "High-XP Quartz • Nether Gold • Ancient Debris",
+    usefulFor: ["netherite"],
+    dropsLabel: "High-XP Quartz • Nether Gold • Rare Ancient Debris (~1.8/run)",
     weights: [
-      { ore: null,     weight: 44, hits: 2, vein: false, yieldMin: 0, yieldMax: 0 },
-      { ore: "quartz", weight: 22, hits: 2, vein: false, yieldMin: 1, yieldMax: 2 },
-      { ore: "gold",   weight: 22, hits: 3, vein: false, yieldMin: 1, yieldMax: 2 },
-      { ore: "debris", weight: 8,  hits: 4, vein: false, yieldMin: 1, yieldMax: 1 },
-      { ore: "debris", weight: 4,  hits: 1, vein: true,  yieldMin: 2, yieldMax: 2 },
+      { ore: null,     weight: 50,  hits: 2, vein: false, yieldMin: 0, yieldMax: 0 },
+      { ore: "quartz", weight: 24,  hits: 2, vein: false, yieldMin: 1, yieldMax: 2 },
+      { ore: "gold",   weight: 20,  hits: 3, vein: false, yieldMin: 1, yieldMax: 1 },
+      { ore: "debris", weight: 4.5, hits: 4, vein: false, yieldMin: 1, yieldMax: 1 },
+      { ore: "debris", weight: 1.5, hits: 1, vein: true,  yieldMin: 1, yieldMax: 2 },
     ],
   },
 ];
@@ -618,7 +799,7 @@ export const WORKSHOP_UPGRADES = [
   { level: 3, name: "Kovalskia Grand Forge", maxForge: 8, cost: 640, desc: "Double Quota! Forge up to 8 gear per shift!" },
 ];
 
-// ==================== CLIENT ORDERS (INCLUDING ENCHANTED REQUESTS!) ====================
+// ==================== CLIENT ORDERS (INCLUDING ENCHANTED & VIP REPUTATION ORDERS!) ====================
 
 const CLIENTS = [
   "Pemaloe Guard",
@@ -644,8 +825,9 @@ function pickWeighted(items) {
 
 let _orderSeq = 1;
 
-export function createOrder(dayNumber, forceMaterial = null) {
+export function createOrder(dayNumber, forceMaterial = null, reputation = 0) {
   let matId = forceMaterial;
+  const highRep = reputation >= 35;
   if (!matId) {
     const matWeights =
       dayNumber <= 1
@@ -662,30 +844,30 @@ export function createOrder(dayNumber, forceMaterial = null) {
             { id: "netherite", weight: 12 },
           ]
         : [
-            { id: "iron", weight: 28 },
+            { id: "iron", weight: highRep ? 22 : 28 },
             { id: "gold", weight: 24 },
-            { id: "diamond", weight: 28 },
-            { id: "netherite", weight: 20 },
+            { id: "diamond", weight: highRep ? 30 : 28 },
+            { id: "netherite", weight: highRep ? 24 : 20 },
           ];
     matId = pickWeighted(matWeights).id;
   }
 
   const shapeWeights = [
-    { id: "sword", weight: 30 },
+    { id: "sword", weight: 28 },
     { id: "pickaxe", weight: 26 },
     { id: "axe", weight: 20 },
-    { id: "shovel", weight: 12 },
-    { id: "hoe", weight: 12 },
+    { id: "shovel", weight: 13 },
+    { id: "hoe", weight: 13 },
   ];
   const shapeId = pickWeighted(shapeWeights).id;
   const meta = getGearMeta(matId, shapeId);
   const client = CLIENTS[Math.floor(Math.random() * CLIENTS.length)];
   const bonusVariance = (Math.floor(Math.random() * 4) - 1) * 5;
 
-  // From Day 3+, ~28% chance client requests an ENCHANTED piece for huge bonus Coins!
   let requiredEnchant = null;
   let enchantBonusMult = 1.0;
-  if (dayNumber >= 3 && Math.random() < 0.28) {
+  const enchProb = dayNumber >= 3 ? (highRep ? 0.36 : 0.26) : 0;
+  if (enchProb > 0 && Math.random() < enchProb) {
     const compat = Object.values(ENCHANTMENTS).filter((e) => e.id !== "mending" && e.shapes.includes(shapeId));
     if (compat.length > 0 && Math.random() < 0.55) {
       const picked = compat[Math.floor(Math.random() * compat.length)];
@@ -711,6 +893,7 @@ export function createOrder(dayNumber, forceMaterial = null) {
 
 export function doesGearMatchOrder(gearItem, order) {
   if (!gearItem || !order) return false;
+  if (gearItem.quality === "broken") return false;
   if (gearItem.material !== order.material || gearItem.shape !== order.shape) return false;
   if (!order.requiredEnchant) return true;
   const ench = gearItem.enchantments || [];
@@ -718,14 +901,14 @@ export function doesGearMatchOrder(gearItem, order) {
   return ench.some((e) => e.id === order.requiredEnchant.id);
 }
 
-export function generateDailyOrders(dayNumber, existingCount = 0) {
+export function generateDailyOrders(dayNumber, existingCount = 0, reputation = 0) {
   const freeSlots = Math.max(0, MAX_ORDERS - existingCount);
   if (freeSlots <= 0) return [];
   const count = Math.min(freeSlots, 2 + Math.floor(Math.random() * 3));
   const list = [];
   for (let i = 0; i < count; i++) {
     const forceMat = dayNumber === 1 && existingCount === 0 && i === 0 ? "iron" : null;
-    list.push(createOrder(dayNumber, forceMat));
+    list.push(createOrder(dayNumber, forceMat, reputation));
   }
   return list;
 }

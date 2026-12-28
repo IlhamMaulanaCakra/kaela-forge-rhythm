@@ -32,11 +32,18 @@
       "frames": 1,
       "cols": 1
     },
+    "forge_stage_bg_day": {
+      "file": "forge_stage_bg_day.png",
+      "frameWidth": 320,
+      "frameHeight": 180,
+      "frames": 1,
+      "cols": 1
+    },
     "workshop_door": {
       "file": "workshop_door.png",
       "frameWidth": 38,
       "frameHeight": 70,
-      "frames": 3
+      "frames": 5
     },
     "capstock": {
       "file": "capstock.png",
@@ -93,9 +100,9 @@
       "file": "gear_sheet.png",
       "frameWidth": 48,
       "frameHeight": 24,
-      "cols": 5,
+      "cols": 7,
       "rows": 20,
-      "frames": 100
+      "frames": 140
     },
     "vfx_sheet": {
       "file": "vfx_sheet.png",
@@ -107,7 +114,7 @@
       "file": "cave_tiles.png",
       "frameWidth": 16,
       "frameHeight": 16,
-      "frames": 30
+      "frames": 36
     },
     "mine_cracks": {
       "file": "mine_cracks.png",
@@ -171,6 +178,12 @@
       "frameWidth": 28,
       "frameHeight": 14,
       "frames": 1
+    },
+    "grindstone_prop": {
+      "file": "grindstone_prop.png",
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "frames": 2
     },
     "kaela_hub_idle_nocoat": {
       "file": "kaela_hub_idle_nocoat.png",
@@ -712,10 +725,10 @@
     },
     {
       "id": "workshop_door",
-      "label": "Front Door (Day / Open / Locked)",
+      "label": "Front Door (Day / Night / Locked)",
       "sheet": "workshop_door",
       "start": 0,
-      "end": 2,
+      "end": 4,
       "fps": 2,
       "loop": true,
       "category": "Mascots & Props"
@@ -771,6 +784,16 @@
       "category": "Mascots & Props"
     },
     {
+      "id": "grindstone_prop",
+      "label": "Basement Grindstone (Salvage/XP)",
+      "sheet": "grindstone_prop",
+      "start": 0,
+      "end": 1,
+      "fps": 6,
+      "loop": true,
+      "category": "Mascots & Props"
+    },
+    {
       "id": "furnace_fire",
       "label": "Furnace Fire (Roaring)",
       "sheet": "furnace_fire",
@@ -802,40 +825,40 @@
     },
     {
       "id": "gear_iron",
-      "label": "Iron Tools & Sword (5x5 Stages)",
+      "label": "Iron Tools & Sword (5x7 Stages)",
       "sheet": "gear_sheet",
       "start": 0,
-      "end": 24,
+      "end": 34,
       "fps": 4,
       "loop": true,
       "category": "Forgeable Gear (20 Items)"
     },
     {
       "id": "gear_gold",
-      "label": "Gold Tools & Sword (5x5 Stages)",
+      "label": "Gold Tools & Sword (5x7 Stages)",
       "sheet": "gear_sheet",
-      "start": 25,
-      "end": 49,
+      "start": 35,
+      "end": 69,
       "fps": 4,
       "loop": true,
       "category": "Forgeable Gear (20 Items)"
     },
     {
       "id": "gear_diamond",
-      "label": "Diamond Tools & Sword (5x5 Stages)",
+      "label": "Diamond Tools & Sword (5x7 Stages)",
       "sheet": "gear_sheet",
-      "start": 50,
-      "end": 74,
+      "start": 70,
+      "end": 104,
       "fps": 4,
       "loop": true,
       "category": "Forgeable Gear (20 Items)"
     },
     {
       "id": "gear_netherite",
-      "label": "Netherite Tools & Sword (5x5)",
+      "label": "Netherite Tools & Sword (5x7)",
       "sheet": "gear_sheet",
-      "start": 75,
-      "end": 99,
+      "start": 105,
+      "end": 139,
       "fps": 4,
       "loop": true,
       "category": "Forgeable Gear (20 Items)"

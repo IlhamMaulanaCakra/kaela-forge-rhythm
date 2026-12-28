@@ -30,9 +30,10 @@ const PERFECT_WIN_NORMAL = 0.072;
 const GOOD_WIN_NORMAL = 0.155;
 const RELEASE_WIN_NORMAL = 0.175;
 
-const PERFECT_WIN_DOUBLE = 0.062;
-const GOOD_WIN_DOUBLE = 0.112;
-const RELEASE_WIN_DOUBLE = 0.145;
+// 2x Mining now uses strict 1.0-beat (476ms) on-beat spacing -> crisp fair timing windows with zero overlap!
+const PERFECT_WIN_DOUBLE = 0.068;
+const GOOD_WIN_DOUBLE = 0.132;
+const RELEASE_WIN_DOUBLE = 0.155;
 
 const TILE = 16;
 const FOG_TILE = 27;
@@ -91,6 +92,7 @@ export class MiningScene {
     this.bagCapacity = 12;
     this.sessionXp = 0;
     this.blockedByTierCount = 0;
+    this.chippedOresLost = 0;
 
     // Rhythm Scoring
     this.score = 0;
@@ -127,8 +129,8 @@ export class MiningScene {
   get goodWin() {
     const base = this.doubleTime ? GOOD_WIN_DOUBLE : GOOD_WIN_NORMAL;
     const bonus = this._getEnchantLv("efficiency") * 0.008 + (this.activeFoodBuff === "steady_hands" ? 0.016 : 0);
-    // Strict upper cap in Double-Time so consecutive 0.5-beat (238ms) notes NEVER overlap!
-    return Math.min(this.doubleTime ? 0.115 : 0.195, base + bonus);
+    // Strict upper cap well below half of 476ms (238ms) so consecutive on-beat notes NEVER overlap!
+    return Math.min(this.doubleTime ? 0.165 : 0.195, base + bonus);
   }
 
   get releaseWin() {
@@ -181,6 +183,7 @@ export class MiningScene {
     this.bagCapacity = this.app.getBackpackCapacity();
     this.sessionXp = 0;
     this.blockedByTierCount = 0;
+    this.chippedOresLost = 0;
 
     this.score = 0;
     this.combo = 0;
@@ -472,6 +475,21 @@ export class MiningScene {
     const luckBonus = (TOOL_STATS[this.pickaxeMaterial]?.bonusLuck || 0) + (this.activeFoodBuff === "ore_luck" ? 0.30 : 0);
     if (luckBonus > 0 && Math.random() < luckBonus) totalYield++;
 
+    // MISS PUNISHMENT: Each missed beat on this ore block has a 42% chance to chip -1 ore (can shatter to 0)!
+    let lostFromMisses = 0;
+    const missedOnBlock = colObj.missedHits || 0;
+    for (let m = 0; m < missedOnBlock; m++) {
+      if (totalYield > 0 && Math.random() < 0.42) {
+        totalYield--;
+        lostFromMisses++;
+      }
+    }
+    this.chippedOresLost += lostFromMisses;
+
+    if (totalYield <= 0) {
+      return `SHATTERED ${oreInfo.short.toUpperCase()}!`;
+    }
+
     // Grant MC Mining XP (Coal, Lapis, Quartz, Diamond, Debris!)
     const xpMult = (this.doubleTime ? 1.35 : 1.0) * (this.activeFoodBuff === "xp_boost" ? 1.30 : 1.0);
     this.sessionXp += Math.max(1, Math.round(oreInfo.xp * xpMult));
@@ -500,6 +518,9 @@ export class MiningScene {
       this._startBagFullClose();
       return `+${kept} ${oreInfo.short.toUpperCase()} • BAG FULL!`;
     }
+    if (lostFromMisses > 0) {
+      return `+${kept} ${oreInfo.short.toUpperCase()} (-${lostFromMisses} CHIPPED!)`;
+    }
     return kept > 0 ? `+${kept} ${oreInfo.short.toUpperCase()}!` : "";
   }
 
@@ -525,8 +546,10 @@ export class MiningScene {
 
     const label = customText || (quality === "perfect" ? "PERFECT!" : quality === "early" ? "EARLY" : "LATE");
     const color =
-      customText && customText.startsWith("NEED ")
-        ? "#ff8866"
+      customText && (customText.startsWith("NEED ") || customText.startsWith("SHATTERED"))
+        ? "#ff6874"
+        : customText && customText.includes("CHIPPED")
+        ? "#ff9b54"
         : quality === "perfect"
         ? "#ffe074"
         : quality === "early"
@@ -667,9 +690,16 @@ export class MiningScene {
           this._recordMiss(134, 92, "DARK TRIP!");
         } else {
           this.app.audio.playPickaxeHit("miss");
-          if (n.isBreak) this._breakColumn(n.colIndex, false);
+          const colObj = this.columns[n.colIndex];
+          if (colObj) colObj.missedHits = (colObj.missedHits || 0) + 1;
+          if (n.isBreak) {
+            if (colObj && colObj.oreId && colObj.yieldCount > 0) {
+              this.chippedOresLost += colObj.yieldCount;
+            }
+            this._breakColumn(n.colIndex, false);
+          }
           this._setAction("swing_miss", 0.24);
-          this._recordMiss(ACTIVE_COL_X, 104, "MISS");
+          this._recordMiss(ACTIVE_COL_X, 104, n.isBreak && n.oreId ? "LOST ORE!" : (n.oreId ? "MISS! (CHIP)" : "MISS"));
         }
       }
     }
@@ -746,6 +776,7 @@ export class MiningScene {
       pickaxeRemainingDur: this.pickaxeBrokeThisRun ? 0 : this.pickaxeDurability,
       pickaxeBroke: this.pickaxeBrokeThisRun,
       blockedByTierCount: this.blockedByTierCount,
+      chippedOresLost: this.chippedOresLost,
       bagSummaryText: this.getBagSummaryText(),
       counts: { ...this.counts },
     };
@@ -891,9 +922,9 @@ export class MiningScene {
 
     const cue = this._getApproachingCueNote();
     const pose = this._resolveKaelaPose(cue);
-    // Smooth walk-out glide during graceful Backpack-Full closing!
+    // Smooth walk-out glide during graceful Backpack-Full closing + pixel-synced Pickaxe tier!
     const walkOutShift = this.bagFullClosing ? Math.round(Math.max(0, this.closingTimer - 0.85) * 42) : 0;
-    sprites.drawFrame(ctx, pose.sheet, pose.frame, KAELA_X - walkOutShift, KAELA_Y, {
+    sprites.drawMineFrame(ctx, pose.sheet, pose.frame, KAELA_X - walkOutShift, KAELA_Y, this.pickaxeMaterial, {
       flipX: this.bagFullClosing && this.closingTimer > 0.85,
     });
 
@@ -1143,8 +1174,8 @@ export class MiningScene {
         uiCtx.font = compact ? '900 22px "Segoe UI", system-ui, sans-serif' : '800 16px "Segoe UI", system-ui, sans-serif';
         const tw = uiCtx.measureText(text).width + (compact ? 36 : 28);
         const th = compact ? 42 : 32;
-        const px = Math.max(16, Math.min(1264 - tw, tx - tw / 2));
-        const py = Math.max(compact ? 34 : 66, ty - (compact ? 112 : 96));
+        const px = Math.max(16, Math.min(1264 - tw, tx - tw / 2 + (compact ? 0 : 48)));
+        const py = Math.max(compact ? 42 : 64, ty - (compact ? 156 : 184));
 
         this._roundRect(uiCtx, px, py, tw, th, 8);
         uiCtx.fillStyle = "rgba(18, 12, 26, 0.92)";
@@ -1246,7 +1277,7 @@ export class MiningScene {
       const alpha = Math.min(1, this.toast.timer * 1.8);
       uiCtx.globalAlpha = alpha;
       const bw = compact ? 700 : 600, bh = compact ? 80 : 64;
-      const bx = (1280 - bw) / 2, by = compact ? 48 : 60;
+      const bx = (1280 - bw) / 2, by = compact ? 54 : 64;
       this._roundRect(uiCtx, bx, by, bw, bh, 10);
       uiCtx.fillStyle = "rgba(18, 12, 26, 0.94)";
       uiCtx.fill();

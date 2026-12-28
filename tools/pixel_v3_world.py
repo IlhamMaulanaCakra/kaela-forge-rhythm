@@ -276,13 +276,15 @@ def gen_v3_hub_bg(daytime=False):
 
 def gen_v3_door_sheet():
     """
-    38x70 Native V3 Retro Arched Oak Workshop Front Door (3 frames!):
-      Frame 0: DAYTIME UNLOCKED — warm oak door with bright morning sunlight peeking around sill + brass knob!
+    38x70 Native V3 Retro Arched Oak Workshop Front Door (5 frames!):
+      Frame 0: DAYTIME UNLOCKED — sunlit blue peep-window + warm sunlight around sill + brass knob!
       Frame 1: DAYTIME OPENING  — swung open revealing sunlit blue morning sky!
-      Frame 2: NIGHTTIME LOCKED — dim evening oak door barred with dark iron crossbar & gleaming gold padlock!
+      Frame 2: NIGHTTIME LOCKED — starry night peep-window + iron crossbar & gold padlock!
+      Frame 3: NIGHTTIME OPENING — swung open revealing starry indigo night sky & crescent moon!
+      Frame 4: NIGHTTIME UNLOCKED — dim evening oak door with starry night peep-window & brass knob!
     """
     frames = []
-    for mode in (0, 1, 2):
+    for mode in (0, 1, 2, 3, 4):
         inner = PixelCanvas(38, 70)
         cx, ar = 19, 17
         if mode == 1:
@@ -292,9 +294,22 @@ def gen_v3_door_sheet():
             inner.ellipse(24, 64, 18, 14, (112, 172, 92, 255))
             inner.poly([(2, 3), (13, 7), (13, 67), (2, 69)], W_WOOD_MID)
             inner.vline(12, 7, 60, W_WOOD_HI)
+        elif mode == 3:
+            # Nighttime Open Door (Starry Indigo Sky + Crescent Moon + Dark Silhouette Hills!)
+            inner.rect(0, 0, 38, 70, "SKY_MID")
+            inner.rect(0, 0, 38, 30, "SKY_TOP")
+            inner.circle(27, 20, 4.5, "STAR")
+            inner.circle(29, 19, 3.8, "SKY_TOP")
+            for sx, sy in [(18, 14), (22, 26), (31, 32), (20, 40), (29, 44)]:
+                inner.p(sx, sy, "STAR")
+            inner.ellipse(24, 64, 18, 14, (32, 48, 52, 255))
+            inner.poly([(2, 3), (13, 7), (13, 67), (2, 69)], W_WOOD_SH)
+            inner.vline(12, 7, 60, W_WOOD_MID)
         else:
-            base = W_WOOD_MID if mode == 0 else W_WOOD_SH
-            hi = W_WOOD_HI if mode == 0 else W_WOOD_MID
+            is_day_closed = (mode == 0)
+            is_locked = (mode == 2)
+            base = W_WOOD_MID if is_day_closed else W_WOOD_SH
+            hi = W_WOOD_HI if is_day_closed else W_WOOD_MID
             inner.rect(0, 0, 38, 70, base)
             for px in range(2, 36, 7):
                 inner.vline(px, 0, 70, W_WOOD_DK)
@@ -306,18 +321,21 @@ def gen_v3_door_sheet():
                 inner.hline(2, hy, 10, "STEEL_MID")
             # Tiny arched peep-window showing Daylight vs Starry Night!
             inner.ellipse(cx, 16, 5.5, 5.5, W_WOOD_DK)
-            inner.ellipse(cx, 16, 4.2, 4.2, DAY_MID if mode == 0 else "SKY_TOP")
-            if mode == 0:
+            inner.ellipse(cx, 16, 4.2, 4.2, DAY_MID if is_day_closed else "SKY_TOP")
+            if is_day_closed:
                 inner.p(cx + 1, 15, DAY_SUN)
                 inner.rect(2, 66, 34, 3, (255, 248, 190, 210))
                 inner.circle(29, 40, 2.2, "GOLD_MID"); inner.p(28, 39, "GOLD_HI")
             else:
                 inner.p(cx - 1, 15, "STAR"); inner.p(cx + 2, 17, "STAR")
-                inner.rect(2, 37, 34, 5, "STEEL_DARK"); inner.hline(2, 37, 34, "STEEL_SH")
-                inner.ellipse(cx, 37, 3.5, 3.5, "STEEL_HI"); inner.ellipse(cx, 37, 2.0, 2.0, W_WOOD_SH)
-                inner.rect(cx - 4, 39, 9, 8, "GOLD_MID")
-                inner.rect(cx - 3, 40, 7, 6, "GOLD_HI")
-                inner.vline(cx, 42, 3, "INK")
+                if is_locked:
+                    inner.rect(2, 37, 34, 5, "STEEL_DARK"); inner.hline(2, 37, 34, "STEEL_SH")
+                    inner.ellipse(cx, 37, 3.5, 3.5, "STEEL_HI"); inner.ellipse(cx, 37, 2.0, 2.0, W_WOOD_SH)
+                    inner.rect(cx - 4, 39, 9, 8, "GOLD_MID")
+                    inner.rect(cx - 3, 40, 7, 6, "GOLD_HI")
+                    inner.vline(cx, 42, 3, "INK")
+                else:
+                    inner.circle(29, 40, 2.2, "GOLD_MID"); inner.p(28, 39, "GOLD_HI")
 
         c = PixelCanvas(38, 70)
         for y in range(2, 69):
@@ -368,10 +386,10 @@ def gen_capstock_sheet():
     return frames
 
 
-def gen_v3_forge_stage_bg():
-    """320x180 Pure 16-Bit Bright & Clean Zoomed Forge Stage!"""
-    c = PixelCanvas(320, 180, W_NPLAST_MID)
-    draw_plaster_wall(c, 0, 14, 320, 124, daytime=False)
+def gen_v3_forge_stage_bg(daytime=False):
+    """320x180 Pure 16-Bit Bright & Clean Zoomed Forge Stage (Daytime sunlit window OR Nighttime starry moon)!"""
+    c = PixelCanvas(320, 180, W_PLAST_MID if daytime else W_NPLAST_MID)
+    draw_plaster_wall(c, 0, 14, 320, 124, daytime=daytime)
     c.rect(0, 0, 320, 15, W_WOOD_DK); c.rect(0, 11, 320, 4, W_WOOD_SH); c.hline(0, 15, 320, "INK")
     for bx in (98, 224):
         c.rect(bx, 13, 7, 124, W_WOOD_DK)
@@ -380,7 +398,7 @@ def gen_v3_forge_stage_bg():
     c.rect(98, 66, 132, 4, W_WOOD_SH); c.hline(98, 66, 132, W_WOOD_MID)
     c.rect(98, 108, 132, 4, W_WOOD_SH); c.hline(98, 108, 132, W_WOOD_MID)
 
-    draw_arched_window(c, 134, 20, 58, 44, daytime=False)
+    draw_arched_window(c, 134, 20, 58, 44, daytime=daytime)
 
     # Upper-right wooden shelf with gold ingots, hourglass & blueprint
     c.rect(240, 46, 68, 4, W_WOOD_MID); c.hline(240, 46, 68, W_WOOD_HI); c.hline(240, 50, 68, "INK")
@@ -537,36 +555,68 @@ def gen_v3_cave_tiles():
     tiles.append(_mc16(S_MID, S_HI, S_SH, S_DK, 50, specks=lapis_sp))
     # 29: Deepslate Lapis Lazuli Ore (Deepslate Caverns)
     tiles.append(_mc16(DS_MID, DS_HI, DS_SH, DS_DK, 51, specks=lapis_sp))
+
+    # 30..35: Badlands Gold Mesa (Terracotta Rock, Striped Mesa Wall, Mesa Gold, Dense Gold Vein, Mesa Coal, Mesa Iron!)
+    M_HI, M_MID, M_SH, M_DK = (212, 122, 74, 255), (176, 88, 52, 255), (132, 62, 40, 255), (84, 38, 28, 255)
+    mesa_rock = _mc16(M_MID, M_HI, M_SH, M_DK, 60)
+    # Horizontal terracotta strata bands!
+    for gx in range(1, 15):
+        mesa_rock.p(gx, 4, (226, 152, 92, 255)); mesa_rock.p(gx, 5, M_HI)
+        mesa_rock.p(gx, 11, (148, 66, 46, 255))
+    tiles.append(mesa_rock)  # 30: Terracotta Mesa Rock
+
+    mesa_wall = _mc16((96, 48, 36, 255), (124, 64, 44, 255), (72, 34, 28, 255), (48, 22, 20, 255), 61, brick=True)
+    for gx in range(1, 15):
+        mesa_wall.p(gx, 3, (146, 82, 52, 255))
+        mesa_wall.p(gx, 11, (112, 54, 40, 255))
+    tiles.append(mesa_wall)  # 31: Mesa Back Wall
+
+    tiles.append(_mc16(M_MID, M_HI, M_SH, M_DK, 62, specks=gold_sp))  # 32: Mesa Gold Ore
+    tiles.append(_mc16(M_SH, M_MID, M_DK, (58, 26, 20, 255), 63,
+                       specks=((255, 250, 186, 255), (248, 198, 54, 255), (168, 112, 24, 255), ore_dense)))  # 33: Mesa Dense Gold Vein
+    tiles.append(_mc16(M_MID, M_HI, M_SH, M_DK, 64,
+                       specks=((82, 80, 96, 255), (44, 42, 54, 255), (22, 20, 30, 255), ore_std)))  # 34: Mesa Coal Ore
+    tiles.append(_mc16(M_MID, M_HI, M_SH, M_DK, 65, specks=iron_sp))  # 35: Mesa Iron Ore
     return tiles
 
 
 def gen_v3_gear_sheet():
     """
-    Native 48x24 Pure 16-Bit Pixel Sheet of ALL 20 Forgeable Minecraft Tools & Weapons x 5 Forge Stages!
-      - Layout: cols = 5 (Stages 0..4), rows = 20 (matIdx * 5 + shapeIdx)
+    Native 48x24 Pure 16-Bit Pixel Sheet of ALL 20 Forgeable Minecraft Tools & Weapons x 7 Stages!
+      - Layout: cols = 7 (Stages 0..6), rows = 20 (matIdx * 5 + shapeIdx)
+      - Stages:
+          0 = Cold Raw Material Ingot
+          1 = Shape-Specific Glowing Hot Blank (Sword blade, Pick T-bar, Axe wedge, Shovel spade, Hoe L-hook!)
+          2 = Orange-Hot Rough Forged Gear
+          3 = White-Hot Peak Tempered Gear
+          4 = Finished Masterwork / Standard Gear (crisp silhouette + Netherite gold trim + glint!)
+          5 = Defective / Cracked Gear (dull scorched metal + visible dark jagged cracks!)
+          6 = Broken / Snapped Scrap (snapped handle + shattered detached head — unsellable!)
       - Materials (matIdx 0..3): 0=Iron, 1=Gold, 2=Diamond, 3=Netherite
       - Shapes  (shapeIdx 0..4): 0=Sword, 1=Pickaxe, 2=Axe, 3=Shovel, 4=Hoe
-      - Orientation: Handle on LEFT (x=3..32), Blade/Tool Head on RIGHT (x=15..45)
+      - Orientation: Handle on LEFT, Blade/Tool Head on RIGHT
         so `flipX: true` on the anvil places the wooden handle on the RIGHT inside Kaela's tongs!
     """
     fw, fh = 48, 24
-    sheet = PixelCanvas(fw * 5, fh * 20)
+    sheet = PixelCanvas(fw * 7, fh * 20)
 
     materials = [
         # (hi, mid, sh, accent, handle_hi, handle_mid, handle_sh)
         ((244, 248, 255, 255), (188, 200, 218, 255), (112, 124, 146, 255), (255, 255, 255, 255), W_WOOD_HI, W_WOOD_MID, W_WOOD_SH),
         ((255, 252, 196, 255), (248, 202, 56, 255),  (170, 110, 22, 255),  (255, 246, 168, 255), W_WOOD_HI, W_WOOD_MID, W_WOOD_SH),
         ((226, 255, 255, 255), (72, 234, 246, 255),  (24, 138, 172, 255),  (248, 255, 255, 255), W_WOOD_HI, W_WOOD_MID, W_WOOD_SH),
-        ((152, 136, 166, 255), (90, 78, 102, 255),   (48, 40, 58, 255),    (255, 192, 82, 255),  (110, 72, 58, 255), (78, 48, 42, 255), (48, 28, 28, 255)),
+        ((156, 140, 174, 255), (92, 80, 106, 255),   (48, 40, 60, 255),    (255, 196, 82, 255),  (114, 74, 60, 255), (80, 50, 44, 255), (48, 28, 28, 255)),
     ]
+
+    def dull(col, f=0.68):
+        return (int(col[0] * f), int(col[1] * f), int(col[2] * f), 255)
 
     for mat_idx, (m_hi, m_mid, m_sh, m_acc, h_hi, h_mid, h_sh) in enumerate(materials):
         for shape_idx in range(5):
             row = mat_idx * 5 + shape_idx
-            for stage in range(5):
+            for stage in range(7):
                 c = PixelCanvas(fw, fh)
 
-                # Stage-driven heat metal palette!
                 if stage == 0:
                     b_hi, b_mid, b_sh, b_acc = m_mid, m_sh, (38, 34, 48, 255), m_hi
                 elif stage == 1:
@@ -575,101 +625,174 @@ def gen_v3_gear_sheet():
                     b_hi, b_mid, b_sh, b_acc = PAL["FIRE_Y"], PAL["FIRE_O"], PAL["FIRE_D"], PAL["FIRE_W"]
                 elif stage == 3:
                     b_hi, b_mid, b_sh, b_acc = PAL["FIRE_W"], PAL["FIRE_Y"], PAL["FIRE_O"], PAL["FIRE_W"]
-                else:
+                elif stage == 4:
                     b_hi, b_mid, b_sh, b_acc = m_hi, m_mid, m_sh, m_acc
-
-                if stage <= 1:
-                    # Raw ingot/ore billet (0) -> Glowing molten blank (1)
-                    if stage == 0:
-                        c.rect(12, 9, 24, 6, b_mid)
-                        c.hline(13, 9, 22, b_hi)
-                        c.hline(12, 14, 24, b_sh)
-                        # Material ore/crystal speckles so you can recognize the ingot!
-                        c.p(16, 11, m_hi); c.p(23, 12, m_hi); c.p(30, 11, m_acc)
-                        if mat_idx == 3:
-                            c.p(20, 11, m_acc); c.p(27, 12, m_acc)
-                    else:
-                        c.poly([(8, 10), (38, 8), (42, 12), (38, 16), (8, 14)], b_mid)
-                        c.hline(10, 10, 28, b_hi)
-                        c.hline(14, 12, 22, b_acc)
-                        c.hline(10, 14, 26, b_sh)
+                elif stage == 5:
+                    # Defective: tarnished dull metal + scorched edges
+                    b_hi, b_mid, b_sh, b_acc = dull(m_hi, 0.80), dull(m_mid, 0.76), dull(m_sh, 0.65), dull(m_acc, 0.72)
                 else:
-                    # Full recognizable Minecraft Tool / Weapon silhouette (stages 2, 3, 4)!
+                    # Broken scrap: burnt dark shattered metal
+                    b_hi, b_mid, b_sh, b_acc = dull(m_hi, 0.62), dull(m_mid, 0.56), (34, 28, 42, 255), dull(m_sh, 0.65)
+
+                if stage == 0:
+                    # Raw material ingot bar
+                    c.rect(12, 9, 24, 6, b_mid)
+                    c.hline(13, 9, 22, b_hi)
+                    c.hline(12, 14, 24, b_sh)
+                    c.p(16, 11, m_hi); c.p(23, 12, m_hi); c.p(30, 11, m_acc)
+                    if mat_idx == 3:
+                        c.p(20, 11, m_acc); c.p(27, 12, m_acc)
+                elif stage == 1:
+                    # SHAPE-SPECIFIC Glowing Hot Rough Blank!
+                    if shape_idx == 0:
+                        # Sword glowing tapered billet
+                        c.poly([(8, 10), (38, 8), (43, 12), (38, 16), (8, 14)], b_mid)
+                        c.hline(10, 10, 28, b_hi); c.hline(14, 12, 23, b_acc); c.hline(10, 14, 26, b_sh)
+                    elif shape_idx == 1:
+                        # Pickaxe glowing T-bar curved rough billet!
+                        c.rect(8, 10, 26, 4, b_sh); c.hline(8, 11, 26, b_mid)
+                        c.poly([(30, 4), (37, 6), (40, 12), (37, 18), (30, 20), (34, 12)], b_mid)
+                        c.line(32, 5, 39, 12, b_hi); c.line(39, 12, 32, 19, b_hi)
+                        c.rect(33, 10, 5, 4, b_acc)
+                    elif shape_idx == 2:
+                        # Axe glowing wedge head billet!
+                        c.rect(8, 11, 24, 3, b_sh); c.hline(8, 11, 24, b_mid)
+                        c.poly([(28, 5), (38, 4), (41, 10), (39, 16), (31, 16), (29, 10)], b_mid)
+                        c.hline(29, 5, 10, b_hi); c.rect(31, 7, 7, 5, b_acc)
+                    elif shape_idx == 3:
+                        # Shovel glowing rounded spade paddle billet!
+                        c.rect(8, 11, 20, 3, b_sh); c.hline(8, 11, 20, b_mid)
+                        c.poly([(28, 7), (38, 7), (43, 10), (43, 14), (38, 17), (28, 17)], b_mid)
+                        c.hline(29, 8, 10, b_hi); c.rect(31, 10, 8, 4, b_acc)
+                    else:
+                        # Hoe glowing L-hook rough billet!
+                        c.rect(8, 11, 28, 3, b_sh); c.hline(8, 11, 28, b_mid)
+                        c.poly([(26, 6), (39, 4), (40, 14), (35, 14), (35, 9), (28, 9)], b_mid)
+                        c.hline(28, 6, 10, b_hi); c.hline(30, 7, 7, b_acc)
+                elif stage == 6:
+                    # STAGE 6: BROKEN / SNAPPED SCRAP! Unmistakably broken into two jagged halves!
+                    # Snapped left wooden/hilt stub
+                    c.rect(4, 12, 13, 3, h_sh); c.hline(4, 12, 12, h_mid)
+                    c.p(17, 11, h_hi); c.p(16, 15, h_sh)
+                    if shape_idx == 0:
+                        # Broken sword: snapped hilt + cracked detached crooked blade shard!
+                        c.rect(12, 8, 3, 10, b_sh)
+                        c.poly([(15, 10), (22, 10), (20, 15), (15, 15)], b_mid)
+                        c.poly([(27, 7), (39, 9), (44, 14), (37, 17), (26, 13), (29, 10)], b_mid)
+                        c.line(28, 8, 41, 12, b_hi); c.line(26, 13, 38, 16, b_sh)
+                    elif shape_idx == 1:
+                        # Broken pickaxe: snapped shaft + cracked split pick wings!
+                        c.rect(20, 13, 12, 3, h_sh)
+                        c.poly([(29, 3), (36, 5), (39, 10), (33, 10)], b_mid); c.line(30, 4, 38, 9, b_hi)
+                        c.poly([(33, 14), (41, 15), (36, 21), (29, 20)], b_mid); c.line(33, 15, 37, 20, b_sh)
+                    elif shape_idx == 2:
+                        # Broken axe: chipped split axe blade shard!
+                        c.rect(20, 13, 12, 3, h_sh)
+                        c.poly([(28, 5), (39, 4), (41, 10), (35, 11), (31, 9)], b_mid)
+                        c.poly([(33, 13), (40, 14), (37, 18), (31, 17)], b_sh)
+                        c.line(29, 5, 39, 5, b_hi)
+                    elif shape_idx == 3:
+                        # Broken shovel: snapped shaft + cracked split spade!
+                        c.rect(19, 13, 9, 3, h_sh)
+                        c.poly([(29, 7), (38, 7), (36, 12), (29, 12)], b_mid)
+                        c.poly([(34, 13), (44, 12), (41, 18), (32, 18)], b_mid)
+                        c.hline(30, 8, 7, b_hi)
+                    else:
+                        # Broken hoe: snapped shaft + broken hook tip!
+                        c.rect(20, 13, 13, 3, h_sh)
+                        c.poly([(25, 5), (33, 4), (33, 9), (26, 8)], b_mid)
+                        c.poly([(36, 6), (41, 7), (40, 15), (35, 14)], b_mid)
+                        c.hline(26, 5, 6, b_hi)
+                else:
+                    # Stages 2, 3, 4 (Clean), and 5 (Defective Cracked)!
                     if shape_idx == 0:
                         # 0: SWORD (Handle x=4..12, Guard x=12..15, Broad Blade x=15..45)
                         c.rect(4, 11, 8, 3, h_mid); c.hline(4, 11, 8, h_hi); c.hline(4, 13, 8, h_sh)
-                        c.rect(3, 10, 3, 5, m_sh if stage == 4 else b_sh)
-                        c.p(4, 11, m_acc if stage == 4 else b_hi)
-                        # Crossguard
+                        c.rect(3, 10, 3, 5, m_sh if stage >= 4 else b_sh)
+                        c.p(4, 11, m_acc if stage >= 4 else b_hi)
                         g_col = m_acc if (stage == 4 and mat_idx == 3) else (m_hi if stage == 4 else b_hi)
                         c.rect(12, 6, 3, 13, b_sh)
                         c.rect(12, 7, 3, 11, g_col if mat_idx != 0 else b_mid)
                         c.vline(13, 7, 11, b_hi)
-                        # Tapered MC Sword Blade
                         c.poly([(15, 8), (38, 8), (45, 12), (38, 16), (15, 16)], b_mid)
-                        c.hline(15, 9, 25, b_hi)
-                        c.hline(15, 15, 24, b_sh)
-                        c.hline(16, 12, 23, b_acc)
+                        c.hline(15, 9, 25, b_hi); c.hline(15, 15, 24, b_sh); c.hline(16, 12, 23, b_acc)
                     elif shape_idx == 1:
                         # 1: PICKAXE (Long Handle x=3..33, Sweeping Curved Dual-Point Head x=27..42, y=2..21!)
                         c.rect(3, 11, 32, 3, h_mid); c.hline(3, 11, 32, h_hi); c.hline(3, 13, 32, h_sh)
-                        # Swept pickaxe arch
                         c.poly([
                             (28, 3), (34, 4), (39, 7), (41, 12), (39, 17), (34, 20), (28, 21),
                             (33, 17), (36, 14), (36, 10), (33, 7),
                         ], b_mid)
-                        # Highlight along outer front edge & collar
-                        c.line(30, 4, 38, 8, b_hi)
-                        c.line(39, 8, 40, 12, b_hi)
-                        c.line(40, 12, 38, 16, b_hi)
-                        c.line(38, 16, 30, 20, b_hi)
-                        c.rect(34, 9, 6, 6, b_mid)
-                        c.rect(35, 10, 4, 4, b_hi)
+                        c.line(30, 4, 38, 8, b_hi); c.line(39, 8, 40, 12, b_hi)
+                        c.line(40, 12, 38, 16, b_hi); c.line(38, 16, 30, 20, b_hi)
+                        c.rect(34, 9, 6, 6, b_mid); c.rect(35, 10, 4, 4, b_hi)
                         c.vline(34, 10, 4, b_sh)
+                        if mat_idx == 3 and stage >= 4:
+                            c.vline(37, 9, 6, m_acc)  # Netherite gold socket inlay!
                         c.p(28, 3, b_acc); c.p(28, 21, b_acc); c.p(40, 12, b_acc)
                     elif shape_idx == 2:
-                        # 2: AXE (Long Handle x=3..35, Stout Poll y=13..16, Broad Curved Chopping Head UP y=3..13!)
-                        c.rect(3, 11, 34, 3, h_mid); c.hline(3, 11, 34, h_hi); c.hline(3, 13, 34, h_sh)
-                        # Axe head & heavy curved chopping edge sweeping upward
+                        # 2: AXE (Redesigned crisp single-bit MC Axe! Sharp bearded downward-sweeping blade + compact poll!)
+                        c.rect(3, 11, 35, 3, h_mid); c.hline(3, 11, 35, h_hi); c.hline(3, 13, 35, h_sh)
+                        # Compact hammer-poll on bottom of eye (y=14..16)
+                        c.rect(33, 14, 5, 3, b_sh); c.hline(34, 14, 4, b_mid)
+                        # Crisp curved single-bit Axe Blade sweeping UP & BACK (bearded cutting edge y=3..11!)
                         c.poly([
-                            (26, 5), (32, 3), (39, 4), (42, 8), (41, 14), (36, 16), (32, 16), (31, 12), (26, 9),
+                            (25, 4), (30, 2), (38, 3), (42, 7), (41, 13), (33, 13), (33, 9), (28, 9), (25, 6),
                         ], b_mid)
-                        c.line(27, 5, 32, 3, b_hi)
-                        c.line(32, 3, 39, 4, b_hi)
-                        c.line(39, 4, 41, 8, b_hi)
-                        c.hline(31, 15, 7, b_sh)
-                        c.rect(32, 10, 6, 4, b_sh)
-                        c.hline(28, 6, 11, b_acc)
+                        # Razor bright cutting edge arc!
+                        c.line(25, 4, 30, 2, b_acc)
+                        c.line(30, 2, 38, 3, b_acc)
+                        c.line(38, 3, 41, 6, b_hi)
+                        c.line(26, 5, 31, 4, b_hi)
+                        c.hline(31, 4, 7, b_hi)
+                        c.rect(34, 9, 5, 4, b_sh)  # Eye collar
+                        if mat_idx == 3 and stage >= 4:
+                            c.hline(34, 10, 5, m_acc)  # Netherite gold trim!
                     elif shape_idx == 3:
                         # 3: SHOVEL (Long Handle x=3..29, Rounded-Tip Spade Scoop x=30..45, y=6..18!)
                         c.rect(3, 11, 27, 3, h_mid); c.hline(3, 11, 27, h_hi); c.hline(3, 13, 27, h_sh)
-                        c.rect(28, 10, 3, 5, b_sh)
+                        c.rect(28, 10, 3, 5, m_acc if (mat_idx == 3 and stage >= 4) else b_sh)
                         c.poly([(30, 6), (39, 6), (44, 9), (45, 12), (44, 15), (39, 18), (30, 18)], b_mid)
-                        c.hline(31, 7, 9, b_hi)
-                        c.hline(31, 17, 9, b_sh)
-                        c.rect(33, 9, 8, 6, b_hi)
-                        c.hline(34, 12, 8, b_acc)
+                        c.hline(31, 7, 9, b_hi); c.hline(31, 17, 9, b_sh)
+                        c.rect(33, 9, 8, 6, b_hi); c.hline(34, 12, 8, b_acc)
                     else:
-                        # 4: HOE (Long Handle x=3..37, Sharp Hooked Farming Blade UP-LEFT x=24..40, y=3..11!)
-                        c.rect(3, 11, 35, 3, h_mid); c.hline(3, 11, 35, h_hi); c.hline(3, 13, 35, h_sh)
+                        # 4: HOE (Redesigned sharp unmistakable L-hook MC Hoe blade!)
+                        c.rect(3, 11, 36, 3, h_mid); c.hline(3, 11, 36, h_hi); c.hline(3, 13, 36, h_sh)
+                        c.rect(35, 10, 5, 5, b_sh)
+                        if mat_idx == 3 and stage >= 4:
+                            c.vline(37, 10, 5, m_acc)
+                        # Sharp thin curved farming hook reaching cleanly forward-left!
                         c.poly([
-                            (24, 6), (31, 3), (39, 3), (41, 7), (40, 14), (35, 14), (35, 9), (28, 8),
+                            (23, 7), (27, 4), (34, 3), (40, 4), (40, 11), (36, 11), (36, 7), (29, 7), (25, 9),
                         ], b_mid)
-                        c.line(25, 6, 31, 3, b_hi)
-                        c.hline(31, 3, 8, b_hi)
-                        c.hline(27, 7, 9, b_sh)
-                        c.p(25, 6, b_acc); c.hline(32, 4, 6, b_acc)
+                        c.line(23, 7, 27, 4, b_acc)
+                        c.hline(27, 4, 11, b_hi)
+                        c.hline(29, 6, 7, b_sh)
+                        c.p(23, 7, b_acc); c.p(24, 6, b_acc)
+
+                    # Stage 5 DEFECTIVE cracks & chip notch directly on the blade/head!
+                    if stage == 5:
+                        crack = (28, 20, 36, 255)
+                        if shape_idx == 0:
+                            c.line(24, 9, 27, 13, crack); c.line(27, 13, 25, 15, crack)
+                            c.line(35, 10, 33, 14, crack); c.p(31, 8, (0, 0, 0, 0))
+                        elif shape_idx == 1:
+                            c.line(35, 6, 38, 10, crack); c.line(36, 14, 39, 17, crack)
+                        elif shape_idx == 2:
+                            c.line(30, 4, 34, 8, crack); c.line(36, 5, 38, 10, crack); c.p(33, 3, (0, 0, 0, 0))
+                        elif shape_idx == 3:
+                            c.line(34, 8, 38, 13, crack); c.line(38, 13, 36, 16, crack)
+                        else:
+                            c.line(29, 4, 32, 7, crack); c.line(36, 5, 38, 9, crack)
 
                 c.add_sel_outline("INK")
 
-                # Crisp un-outlined glint star floating cleanly off-blade on finished Stage 4!
+                # Crisp un-outlined glint star floating cleanly off-blade ONLY on finished Masterwork/Standard Stage 4!
                 if stage == 4:
                     sx, sy = (38, 4) if shape_idx == 0 else (43, 4)
                     c.p(sx, sy, "STAR")
-                    c.p(sx - 1, sy, b_acc)
-                    c.p(sx + 1, sy, b_acc)
-                    c.p(sx, sy - 1, b_acc)
-                    c.p(sx, sy + 1, b_acc)
+                    c.p(sx - 1, sy, b_acc); c.p(sx + 1, sy, b_acc)
+                    c.p(sx, sy - 1, b_acc); c.p(sx, sy + 1, b_acc)
 
                 sheet.blit(c, stage * fw, row * fh)
     return sheet
@@ -1094,6 +1217,35 @@ def gen_v3_trapdoor_prop():
     return [c]
 
 
+def gen_v3_grindstone_prop():
+    """32x32 Animated Minecraft-Style Grindstone (2f: idle & spark glint) for Basement Disenchant & Salvage!"""
+    frames = []
+    for f in range(2):
+        c = PixelCanvas(32, 32)
+        # Wooden A-frame stand legs
+        c.rect(6, 16, 4, 14, W_WOOD_SH); c.vline(7, 16, 14, W_WOOD_MID)
+        c.rect(22, 16, 4, 14, W_WOOD_SH); c.vline(23, 16, 14, W_WOOD_MID)
+        c.rect(5, 28, 6, 2, W_WOOD_DK); c.rect(21, 28, 6, 2, W_WOOD_DK)
+        c.rect(6, 15, 20, 3, W_WOOD_MID); c.hline(6, 15, 20, W_WOOD_HI)
+        # Heavy Circular Stone Grinding Wheel
+        c.circle(16, 13, 8.5, "STEEL_SH")
+        c.circle(16, 13, 7.0, "STEEL_MID")
+        c.circle(15, 11, 4.5, "STEEL_HI")
+        # Wheel groove lines rotating between f=0 and f=1
+        if f == 0:
+            c.hline(11, 10, 10, "STEEL_SH"); c.hline(10, 15, 12, "STEEL_SH")
+        else:
+            c.hline(10, 12, 12, "STEEL_SH"); c.hline(12, 17, 8, "STEEL_SH")
+        # Stone side mounting brackets & axle
+        c.rect(8, 12, 3, 6, "STEEL_DARK"); c.rect(21, 12, 3, 6, "STEEL_DARK")
+        c.circle(16, 13, 2.0, W_WOOD_DK); c.p(16, 13, "GOLD_HI")
+        c.add_sel_outline("INK")
+        if f == 1:
+            c.p(10, 6, "GOLD_HI"); c.p(22, 7, "STAR"); c.p(16, 4, "FIRE_Y")
+        frames.append(c)
+    return frames
+
+
 def generate_all_v3_world(out_dir: Path):
     from gen_backgrounds import (
         draw_anvil_sprite,
@@ -1116,9 +1268,13 @@ def generate_all_v3_world(out_dir: Path):
     meta["workshop_hub_bg_night"] = {"file": "workshop_hub_bg_night.png", "frameWidth": 320, "frameHeight": 180, "frames": 1, "cols": 1}
     meta["workshop_hub_bg"]       = {"file": "workshop_hub_bg.png",       "frameWidth": 320, "frameHeight": 180, "frames": 1, "cols": 1}
 
-    forge = gen_v3_forge_stage_bg()
+    forge = gen_v3_forge_stage_bg(daytime=False)
     forge.img.save(out_dir / "forge_stage_bg.png")
     meta["forge_stage_bg"] = {"file": "forge_stage_bg.png", "frameWidth": 320, "frameHeight": 180, "frames": 1, "cols": 1}
+
+    forge_day = gen_v3_forge_stage_bg(daytime=True)
+    forge_day.img.save(out_dir / "forge_stage_bg_day.png")
+    meta["forge_stage_bg_day"] = {"file": "forge_stage_bg_day.png", "frameWidth": 320, "frameHeight": 180, "frames": 1, "cols": 1}
 
     meta["workshop_door"] = pack_strip(gen_v3_door_sheet(), out_dir / "workshop_door.png")
     meta["capstock"]      = pack_strip(gen_capstock_sheet(), out_dir / "capstock.png")
@@ -1138,7 +1294,7 @@ def generate_all_v3_world(out_dir: Path):
 
     gear = gen_v3_gear_sheet()
     gear.img.save(out_dir / "gear_sheet.png")
-    meta["gear_sheet"] = {"file": "gear_sheet.png", "frameWidth": 48, "frameHeight": 24, "cols": 5, "rows": 20, "frames": 100}
+    meta["gear_sheet"] = {"file": "gear_sheet.png", "frameWidth": 48, "frameHeight": 24, "cols": 7, "rows": 20, "frames": 140}
 
     meta["vfx_sheet"]    = pack_strip(gen_vfx_and_ui_sheet(), out_dir / "vfx_sheet.png")
 
@@ -1165,4 +1321,5 @@ def generate_all_v3_world(out_dir: Path):
     meta["enchant_table"]  = pack_strip(gen_v3_enchant_table(), out_dir / "enchant_table.png")
     meta["bookshelf_prop"] = pack_strip(gen_v3_bookshelf_prop(), out_dir / "bookshelf_prop.png")
     meta["trapdoor_prop"]  = pack_strip(gen_v3_trapdoor_prop(), out_dir / "trapdoor_prop.png")
+    meta["grindstone_prop"] = pack_strip(gen_v3_grindstone_prop(), out_dir / "grindstone_prop.png")
     return meta

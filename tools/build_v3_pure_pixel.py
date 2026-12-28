@@ -65,21 +65,22 @@ def build_manifest(meta):
         {"id": "galon_c",           "label": "Galon-chan (Mini Coat): All Moods",  "sheet": "galon_coat",     "start": 0, "end": 6, "fps": 4,  "loop": True, "category": "Mascots & Props"},
         {"id": "pemaloe",           "label": "Pemaloe Penguin Plushie",            "sheet": "pemaloe",        "start": 0, "end": 3, "fps": 6,  "loop": True, "category": "Mascots & Props"},
         {"id": "capstock",          "label": "Capstock (Coat Stand On/Off)",       "sheet": "capstock",       "start": 0, "end": 1, "fps": 2,  "loop": True, "category": "Mascots & Props"},
-        {"id": "workshop_door",     "label": "Front Door (Day / Open / Locked)",   "sheet": "workshop_door",  "start": 0, "end": 2, "fps": 2,  "loop": True, "category": "Mascots & Props"},
+        {"id": "workshop_door",     "label": "Front Door (Day / Night / Locked)",  "sheet": "workshop_door",  "start": 0, "end": 4, "fps": 2,  "loop": True, "category": "Mascots & Props"},
         {"id": "mine_torch",        "label": "Cave Wall Torch (Flickering)",       "sheet": "mine_torch",     "start": 0, "end": 3, "fps": 8,  "loop": True, "category": "Mascots & Props"},
         {"id": "mine_cracks",       "label": "Minecraft Block Crack Stages",       "sheet": "mine_cracks",    "start": 0, "end": 4, "fps": 4,  "loop": True, "category": "Mascots & Props"},
         {"id": "mine_ores",         "label": "All 13 Collectible Cave Ores",       "sheet": "mine_ores",      "start": 0, "end": 12,"fps": 4,  "loop": True, "category": "Mascots & Props"},
         {"id": "farm_tiles",        "label": "Backyard Farm Plots & Crops",        "sheet": "farm_tiles",     "start": 0, "end": 9, "fps": 3,  "loop": True, "category": "Mascots & Props"},
         {"id": "enchant_table",     "label": "Basement Enchanting Table",          "sheet": "enchant_table",  "start": 0, "end": 3, "fps": 6,  "loop": True, "category": "Mascots & Props"},
+        {"id": "grindstone_prop",   "label": "Basement Grindstone (Salvage/XP)",   "sheet": "grindstone_prop","start": 0, "end": 1, "fps": 6,  "loop": True, "category": "Mascots & Props"},
         {"id": "furnace_fire",      "label": "Furnace Fire (Roaring)",             "sheet": "furnace_fire",   "start": 8, "end": 11,"fps": 10, "loop": True, "category": "Mascots & Props"},
         {"id": "bellows",           "label": "Forge Bellows",                      "sheet": "bellows",        "start": 0, "end": 3, "fps": 6,  "loop": True, "category": "Mascots & Props"},
         {"id": "quench_fx",         "label": "Quench Splash & Steam",              "sheet": "quench_fx",      "start": 0, "end": 7, "fps": 10, "loop": True, "category": "Mascots & Props"},
 
-        # All 20 Minecraft Gear Forge Progressions
-        {"id": "gear_iron",         "label": "Iron Tools & Sword (5x5 Stages)",    "sheet": "gear_sheet",     "start": 0,  "end": 24, "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
-        {"id": "gear_gold",         "label": "Gold Tools & Sword (5x5 Stages)",    "sheet": "gear_sheet",     "start": 25, "end": 49, "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
-        {"id": "gear_diamond",      "label": "Diamond Tools & Sword (5x5 Stages)", "sheet": "gear_sheet",     "start": 50, "end": 74, "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
-        {"id": "gear_netherite",    "label": "Netherite Tools & Sword (5x5)",      "sheet": "gear_sheet",     "start": 75, "end": 99, "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
+        # All 20 Minecraft Gear Forge Progressions (7 stages each: Ingot -> Shape Blank -> Hot -> White-Hot -> Clean -> Defective -> Broken!)
+        {"id": "gear_iron",         "label": "Iron Tools & Sword (5x7 Stages)",    "sheet": "gear_sheet",     "start": 0,  "end": 34,  "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
+        {"id": "gear_gold",         "label": "Gold Tools & Sword (5x7 Stages)",    "sheet": "gear_sheet",     "start": 35, "end": 69,  "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
+        {"id": "gear_diamond",      "label": "Diamond Tools & Sword (5x7 Stages)", "sheet": "gear_sheet",     "start": 70, "end": 104, "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
+        {"id": "gear_netherite",    "label": "Netherite Tools & Sword (5x7)",      "sheet": "gear_sheet",     "start": 105,"end": 139, "fps": 4, "loop": True, "category": "Forgeable Gear (20 Items)"},
     ]
     return {"version": 3, "pixelScale": 1, "canvasWidth": 320, "canvasHeight": 180, "sheets": meta, "animations": animations}
 

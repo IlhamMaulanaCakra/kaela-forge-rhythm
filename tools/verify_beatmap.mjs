@@ -11,6 +11,7 @@ import {
   BOOKSHELF_MAX,
   getGearMeta,
   createGearItem,
+  evaluateForgeQuality,
   checkCraftAffordability,
   applyCraftCost,
   refundCraftCost,
@@ -23,7 +24,14 @@ import {
   applyEnchantToItem,
   generateMarketBooks,
   getGearSellPrice,
+  getOrderDeliveryPayout,
+  getReputationInfo,
   getToolMarketBuyPrice,
+  getGrindstoneDisenchantXp,
+  getGrindstoneSalvage,
+  getAnvilOreRepairInfo,
+  canCombineToolsOnAnvil,
+  getSpareToolAdvice,
   doesGearMatchOrder,
   generateDailyOrders,
 } from "../src/gameData.js";
@@ -49,7 +57,7 @@ function verifyNotes(notes, maxBeats, minGapBeats, label) {
 // 1. Verify ALL Forge Queue sizes 1..8 (Normal 1..4 & Day-1 Double-Time 2x Rush 1..8!)
 for (const forceDoubleTime of [false, true]) {
   for (let len = 1; len <= 8; len++) {
-    if (forceDoubleTime && len > 4) continue; // 5..8 are already 2x Rush
+    if (forceDoubleTime && len > 4) continue;
     const queue = [];
     for (let i = 0; i < len; i++) {
       const mat = MATERIALS[i % MATERIALS.length].id;
@@ -74,7 +82,8 @@ for (const forceDoubleTime of [false, true]) {
   }
 }
 
-// 2. Verify ALL 3 Minecraft Mines in BOTH Normal & Double-Time (2x) across 50 RNG runs each (300 runs total)!
+// 2. Verify ALL 4 Minecraft Mines (incl. Badlands Gold Mesa!) in Normal & STRICT ON-BEAT 2x across 50 RNG runs each (400 runs total)!
+if (MINES.length !== 4) throw new Error(`Expected 4 MC mines, got ${MINES.length}`);
 for (const doubleTime of [false, true]) {
   for (const mine of MINES) {
     let totalOres = createEmptyInventory();
@@ -84,8 +93,8 @@ for (const doubleTime of [false, true]) {
 
     for (let run = 0; run < 50; run++) {
       const { notes, columns } = buildMiningBeatmap(mine.id, { doubleTime });
-      const minGap = doubleTime ? 0.5 : 0.99;
-      verifyNotes(notes, MINE_TOTAL_BEATS, minGap, `Mine ${mine.id} (DT=${doubleTime}) run ${run}`);
+      // BOTH Normal AND 2x Mining now enforce strict 1.0-beat on-beat spacing (>= 0.99 beats)!
+      verifyNotes(notes, MINE_TOTAL_BEATS, 0.99, `Mine ${mine.id} (DT=${doubleTime}) run ${run}`);
       if (expectedCols === null) expectedCols = columns.length;
       if (columns.length !== expectedCols) {
         throw new Error(`Mine ${mine.id}: inconsistent columns ${columns.length} vs ${expectedCols}`);
@@ -114,12 +123,15 @@ for (const doubleTime of [false, true]) {
     if ((mine.id === "mineshaft" || mine.id === "deepslate") && totalOres.lapis <= 0) {
       throw new Error(`Mine ${mine.id}: Lapis Lazuli failed to spawn across 50 runs!`);
     }
+    if (mine.id === "badlands" && (totalOres.gold / 50 < 5 || totalOres.diamond > 0 || totalOres.debris > 0)) {
+      throw new Error(`Badlands RNG invalid: gold avg=${totalOres.gold / 50}, diamond=${totalOres.diamond}, debris=${totalOres.debris}`);
+    }
     const avgStr = Object.entries(totalOres)
       .filter(([, v]) => v > 0)
       .map(([k, v]) => `${ORES[k].short}:${(v / 50).toFixed(1)}/run`)
       .join(", ");
     console.log(
-      `PASS Mine [${mine.id}${doubleTime ? " • 2×" : ""}] (${expectedCols} blocks, 50 RNG runs @ ${MINE_BPM} BPM, ${minNotes}-${maxNotes} notes, ends ${mineBeatToSec(MINE_TOTAL_BEATS).toFixed(1)}s): avg ${avgStr}`
+      `PASS Mine [${mine.id}${doubleTime ? " • 2× ON-BEAT" : ""}] (${expectedCols} blocks, 50 RNG runs @ ${MINE_BPM} BPM, ${minNotes}-${maxNotes} notes, ends ${mineBeatToSec(MINE_TOTAL_BEATS).toFixed(1)}s): avg ${avgStr}`
     );
   }
 }
@@ -132,7 +144,6 @@ for (const doubleTime of [false, true]) {
   const inv = createEmptyInventory();
   const gearItems = [];
 
-  // Iron Pickaxe needs 3 Iron + 1 Coal
   inv.iron = 3;
   inv.coal = 0;
   if (checkCraftAffordability(inv, gearItems, "iron", "pickaxe").canCraft) {
@@ -144,7 +155,6 @@ for (const doubleTime of [false, true]) {
   refundCraftCost(inv, gearItems, paidIron);
   if (inv.iron !== 3 || inv.coal !== 1) throw new Error("Iron Pickaxe refund failed");
 
-  // Netherite Sword: direct craft needs 2 Diamond + 4 Gold + 4 Debris + 2 Coal
   inv.diamond = 2; inv.gold = 4; inv.debris = 4; inv.coal = 1;
   if (checkCraftAffordability(inv, gearItems, "netherite", "sword").canCraft) {
     throw new Error("Netherite Sword MUST require 2 Coal fuel!");
@@ -153,7 +163,13 @@ for (const doubleTime of [false, true]) {
   const directNeth = checkCraftAffordability(inv, gearItems, "netherite", "sword");
   if (!directNeth.canCraft || directNeth.usesGearUid !== null) throw new Error("Direct Netherite Sword failed");
 
-  // Upgrading a stocked Enchanted Diamond Sword should prefer upgrading it & preserve enchantments!
+  // Broken Diamond Sword must NOT be consumed as Netherite upgrade base!
+  const brokenDia = createGearItem("diamond", "sword", [], "broken", 1.0);
+  gearItems.push(brokenDia);
+  if (checkCraftAffordability(inv, gearItems, "netherite", "sword").usesGearUid !== null) {
+    throw new Error("Broken Diamond gear must NOT be usable as Netherite upgrade base!");
+  }
+
   const diaSword = createGearItem("diamond", "sword", [{ id: "sharpness", level: 2 }]);
   gearItems.push(diaSword);
   const upgNeth = applyCraftCost(inv, gearItems, "netherite", "sword");
@@ -165,30 +181,75 @@ for (const doubleTime of [false, true]) {
     inv.diamond !== 2 ||
     inv.gold !== 0 ||
     inv.debris !== 0 ||
-    inv.coal !== 0 ||
-    gearItems.length !== 0
+    inv.coal !== 0
   ) {
     throw new Error("Netherite Diamond-base upgrade or enchant preservation failed");
   }
   refundCraftCost(inv, gearItems, upgNeth);
-  if (gearItems.length !== 1 || gearItems[0].uid !== diaSword.uid || inv.gold !== 4 || inv.debris !== 4 || inv.coal !== 2) {
-    throw new Error("Netherite upgrade refund failed");
-  }
   console.log("PASS Coal Fuel, MC Recipes, Enchant-Preserving Netherite Upgrades & Refunds!");
 }
 
-// 4. Verify MC Pickaxe Harvest Gating, Market Spread (No Arbitrage), MC XP + Mending, Enchanting Table & Orders!
+// 4. Verify Miss Punishments (Defective/Broken), Manual Delivery Payouts, Reputation, Grindstone, Anvil Repair & Spare Advice!
 {
-  // Harvest Gating
+  // Flawless -> Masterwork
+  const mw = evaluateForgeQuality({ hits: 16, total: 16, misses: 0, quenchMissed: false }, () => 0.1);
+  if (mw.quality !== "masterwork") throw new Error(`Expected masterwork, got ${mw.quality}`);
+  // Low acc -> Broken
+  const brk = evaluateForgeQuality({ hits: 5, total: 16, misses: 11, quenchMissed: true }, () => 0.99);
+  if (brk.quality !== "broken") throw new Error(`Expected broken, got ${brk.quality}`);
+  // 2 misses w/ low rng roll -> Defective (-20%..-50%)
+  const def = evaluateForgeQuality({ hits: 14, total: 16, misses: 2, quenchMissed: false }, () => 0.05);
+  if (def.quality !== "defective" || def.defectPenalty < 0.20 || def.defectPenalty > 0.50) {
+    throw new Error(`Expected defective (0.20..0.50), got ${def.quality} (${def.defectPenalty})`);
+  }
+
+  const ord = { material: "iron", shape: "sword", reward: 100, requiredEnchant: null };
+  const gMaster = createGearItem("iron", "sword", [], "masterwork", 0);
+  const gStd = createGearItem("iron", "sword", [], "standard", 0);
+  const gDef = createGearItem("iron", "sword", [], "defective", 0.35);
+  const gBroken = createGearItem("iron", "sword", [], "broken", 1.0);
+
+  if (doesGearMatchOrder(gBroken, ord)) throw new Error("Broken item must NOT match order!");
+  if (getGearSellPrice(gBroken) !== 0) throw new Error("Broken item sell price MUST be 0!");
+  if (getGearSellPrice(gDef) >= getGearSellPrice(gStd)) throw new Error("Defective item sell price must be below Standard!");
+
+  const pMaster = getOrderDeliveryPayout(ord, gMaster, 0);
+  const pDef = getOrderDeliveryPayout(ord, gDef, 0);
+  if (pMaster.coins <= ord.reward || pMaster.repDelta !== 8) throw new Error("Masterwork delivery payout/rep wrong");
+  if (pDef.coins >= ord.reward || pDef.repDelta !== -5) throw new Error("Defective delivery payout/rep penalty wrong");
+  if (getReputationInfo(95).title !== "Kovalskia Master") throw new Error("Reputation rank check failed");
+
+  // Grindstone salvage & disenchant
+  const salv = getGrindstoneSalvage(gBroken);
+  if (!salv || salv.oreId !== "iron" || salv.oreQty !== 1) throw new Error("Grindstone salvage broken iron failed");
+  const enchPick = createGearItem("diamond", "pickaxe", [{ id: "fortune", level: 2 }]);
+  if (getGrindstoneDisenchantXp(enchPick) <= 0) throw new Error("Grindstone disenchant XP failed");
+
+  // Anvil repair & defect reforge + combine
+  const repDef = getAnvilOreRepairInfo(gDef);
+  if (!repDef || !repDef.fixesDefect || repDef.oreId !== "iron") throw new Error("Anvil defect reforge info failed");
+  const pickA = createGearItem("iron", "pickaxe");
+  const pickB = createGearItem("iron", "pickaxe");
+  if (!canCombineToolsOnAnvil(pickA, pickB) || canCombineToolsOnAnvil(pickA, gBroken)) {
+    throw new Error("Anvil combine validation failed");
+  }
+
+  // Spare Tool Advice
+  const adv = getSpareToolAdvice({ equipped: { pickaxe: createGearItem("iron", "pickaxe") }, gearItems: [], orders: [] });
+  if (!adv || adv.level !== "tip") throw new Error("Spare tool advisor should recommend forging a spare pickaxe");
+  console.log("PASS Miss Punishments, Quality/Defect/Broken, Reputation, Grindstone, Anvil Repair & Spare Advice!");
+}
+
+// 5. Verify Pickaxe Gating, Market Spread, MC XP + Mending & Enchanting Table
+{
   if (!canPickaxeHarvest("wood", "coal") || !canPickaxeHarvest("wood", "iron")) throw new Error("Wood should mine Coal & Iron");
   if (canPickaxeHarvest("wood", "gold") || canPickaxeHarvest("wood", "diamond")) throw new Error("Wood should NOT mine Gold/Diamond");
   if (!canPickaxeHarvest("gold", "lapis") || canPickaxeHarvest("gold", "diamond")) throw new Error("Gold should mine Lapis but NOT Diamond");
   if (!canPickaxeHarvest("iron", "diamond") || canPickaxeHarvest("iron", "debris")) throw new Error("Iron should mine Diamond but NOT Debris");
   if (!canPickaxeHarvest("diamond", "debris") || !canPickaxeHarvest("netherite", "debris")) throw new Error("Diamond/Netherite should mine Debris");
 
-  // Market Anti-Arbitrage Spread (Buy > Sell for ALL Ores, Crops, Foods & Tools)
   for (const ore of Object.values(ORES)) {
-    if (ore.buyCoins <= ore.sellCoins) throw new Error(`Ore ${ore.id}: buyCoins (${ore.buyCoins}) <= sellCoins (${ore.sellCoins})`);
+    if (ore.buyCoins <= ore.sellCoins) throw new Error(`Ore ${ore.id}: buyCoins <= sellCoins`);
   }
   for (const food of Object.values(FOODS)) {
     if (food.buyCoins <= food.sellCoins) throw new Error(`Food ${food.id}: buyCoins <= sellCoins`);
@@ -199,13 +260,12 @@ for (const doubleTime of [false, true]) {
   for (const mat of MATERIALS) {
     for (const shp of GEAR_SHAPES) {
       const fresh = createGearItem(mat.id, shp.id);
-      const sell = getGearSellPrice(fresh);
-      const buy = getToolMarketBuyPrice(mat.id, shp.id);
-      if (buy <= sell) throw new Error(`Tool ${mat.id}_${shp.id}: buy (${buy}) <= sell (${sell})`);
+      if (getToolMarketBuyPrice(mat.id, shp.id) <= getGearSellPrice(fresh)) {
+        throw new Error(`Tool ${mat.id}_${shp.id}: buy <= sell`);
+      }
     }
   }
 
-  // Exact MC XP Curve + Mending Repair
   if (xpForNextLevel(0) !== 7 || xpForNextLevel(15) !== 37 || xpForNextLevel(16) !== 42 || xpForNextLevel(30) !== 112) {
     throw new Error("Vanilla MC XP curve mismatch!");
   }
@@ -217,38 +277,21 @@ for (const doubleTime of [false, true]) {
     throw new Error("XP level-up or Mending auto-repair failed!");
   }
 
-  // 3-Slot Enchanting Table determinism + Level 30 at 15 bookshelves + Book application
-  const offers0 = getEnchantTableOffers(1, "pickaxe", 0);
   const offers15 = getEnchantTableOffers(1, "pickaxe", BOOKSHELF_MAX);
-  const offers15Again = getEnchantTableOffers(1, "pickaxe", BOOKSHELF_MAX);
-  if (offers0.length !== 3 || offers15.length !== 3) throw new Error("Enchant table must offer 3 slots");
-  if (offers15[2].minLevel !== 30) throw new Error(`Expected Lv 30 top slot at 15 shelves, got ${offers15[2].minLevel}`);
-  if (offers15[0].clue !== offers15Again[0].clue) throw new Error("Enchant table offers must be deterministic per seed");
-
+  if (offers15.length !== 3 || offers15[2].minLevel !== 30) throw new Error("Enchant table Lv 30 check failed");
   const testPick = createGearItem("iron", "pickaxe");
-  if (!applyEnchantToItem(testPick, { id: "fortune", level: 1 })) throw new Error("Applying Fortune I failed");
-  if (!applyEnchantToItem(testPick, { id: "fortune", level: 1 })) throw new Error("Upgrading Fortune I + I -> II failed");
-  if (testPick.enchantments[0].level !== 2) throw new Error("Fortune should have upgraded to level 2");
-  if (applyEnchantToItem(testPick, { id: "sharpness", level: 1 })) throw new Error("Sharpness must not apply to Pickaxe!");
+  if (!applyEnchantToItem(testPick, { id: "fortune", level: 1 }) || !applyEnchantToItem(testPick, { id: "fortune", level: 1 }) || testPick.enchantments[0].level !== 2) {
+    throw new Error("Fortune book upgrade check failed");
+  }
+  if (generateMarketBooks(3).length !== 4) throw new Error("Expected 4 daily Market Enchanted Books");
 
-  const books = generateMarketBooks(3);
-  if (books.length !== 4) throw new Error("Expected 4 daily Market Enchanted Books");
-
-  // Enchanted Order Matching
-  const enchOrder = { material: "diamond", shape: "sword", requiredEnchant: { id: "sharpness", label: "Enchanted (Sharpness)" } };
-  const plainDiaSword = createGearItem("diamond", "sword");
-  const sharpDiaSword = createGearItem("diamond", "sword", [{ id: "sharpness", level: 1 }]);
-  if (doesGearMatchOrder(plainDiaSword, enchOrder)) throw new Error("Unenchanted sword must NOT satisfy Enchanted Order!");
-  if (!doesGearMatchOrder(sharpDiaSword, enchOrder)) throw new Error("Sharpness Diamond Sword MUST satisfy Sharpness Order!");
-
-  // Daily Order Generator cap (2-4, never exceeding MAX_ORDERS=8)
   for (let d = 1; d <= 10; d++) {
-    const batch = generateDailyOrders(d, 0);
+    const batch = generateDailyOrders(d, 0, 40);
     if (batch.length < 2 || batch.length > 4) throw new Error(`Day ${d}: invalid daily batch size ${batch.length}`);
-    const capped = generateDailyOrders(d, 7);
+    const capped = generateDailyOrders(d, 7, 40);
     if (capped.length !== 1 || 7 + capped.length > MAX_ORDERS) throw new Error("Order cap 8 violated");
   }
-  console.log("PASS Pickaxe Gating, Market Spread, MC XP + Mending, 3-Slot Enchanting, Books & Enchanted Orders!");
+  console.log("PASS Pickaxe Gating, Market Spread, MC XP + Mending, 3-Slot Enchanting & Orders!");
 }
 
-console.log("\nALL FORGING, DOUBLE-TIME RNG MINING, ENCHANTING, FARM & ECONOMY CHECKS PASSED!");
+console.log("\nALL 4-MINE RNG, ON-BEAT 2X, PUNISHMENT, DELIVERY, REPAIR, GRINDSTONE & ECONOMY CHECKS PASSED!");

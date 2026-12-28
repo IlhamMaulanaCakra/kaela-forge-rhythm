@@ -244,10 +244,11 @@
       <div id="forge-queue-box" class="ws-queue-box"></div>
       <div class="ws-tabs">
         <button id="ftab-orders" class="ws-tab active" type="button">Active Orders</button>
-        <button id="ftab-free" class="ws-tab" type="button">Free Craft (To Stock)</button>
+        <button id="ftab-free" class="ws-tab" type="button">Free Craft (Tools/Stock)</button>
+        <button id="ftab-repair" class="ws-tab" type="button">Anvil Repair &amp; Combine (Free)</button>
       </div>
       <div id="forge-picker-body" class="ws-body"></div>
-      <div class="ws-footer">
+      <div id="forge-footer" class="ws-footer">
         <button id="forge-dt-toggle" class="px-btn" type="button">Pace: Normal</button>
         <span id="forge-rush-note" class="ws-rush-note">Normal Pace (80 BPM)</span>
         <button id="forge-start-btn" class="px-btn primary" type="button" disabled>START FORGING (0)</button>
@@ -281,7 +282,8 @@
       </div>
       <div class="ws-tabs">
         <button id="etab-table" class="ws-tab active" type="button">3-Slot Enchanting Table</button>
-        <button id="etab-books" class="ws-tab" type="button">Apply Enchanted Books (<span id="etab-books-cnt">0</span>)</button>
+        <button id="etab-books" class="ws-tab" type="button">Apply Books (<span id="etab-books-cnt">0</span>)</button>
+        <button id="etab-grindstone" class="ws-tab" type="button">Grindstone (XP/Salvage)</button>
       </div>
       <div id="enchant-body" class="ws-body"></div>
     </div>
@@ -329,12 +331,12 @@
     <div class="card">
       <h2>HOW TO PLAY — BLACKSMITH LIFE</h2>
       <div class="help-grid">
-        <div><b>1. Daily Cap (3/4 Active + 1/4 Sleep):</b> Mining &amp; Forging each use <b>1/4</b> of Kaela's day. Backyard Farm &amp; Basement Enchanting cost <b>0</b> actions! After 3/4 shifts, hang your Coat on the Capstock &amp; take your <b>1/4 Sleep</b>.</div>
-        <div><b>2. Coal Fuel &amp; MC Recipes:</b> Forging requires <b>Coal</b> (1 Coal for Iron/Gold, 2 Coal for Diamond/Netherite — you start with 8 Coal!). <b>Netherite</b> requires 4 Gold + 4 Ancient Debris + 2 Coal + a Diamond base (upgrading a stocked Diamond gear keeps its Enchantments!).</div>
-        <div><b>3. Pickaxe Tiers, Durability &amp; Auto-End Mining:</b> Pickaxes lose durability per mined block. <b>Iron</b> mines up to Diamond/Lapis; <b>Diamond/Netherite Pickaxe</b> is required for Ancient Debris! If a Pickaxe breaks, Kaela falls back to a free Wooden Pickaxe. Mining ends gracefully the moment your Backpack fills!</div>
-        <div><b>4. Double-Time (2×) on Both Stages:</b> Toggle <b>2× Double-Time</b> before Mining (~48 rapid blocks!) or Forging (even for 1–4 items!) from Day 1 for faster, harder beat density, +35% XP, and bonus Coin tips!</div>
-        <div><b>5. Backyard Farm &amp; Kitchen (Free):</b> Use <b>Shovel</b> to clear overgrown weeds, <b>Hoe</b> to till dirt, plant <b>Seeds</b>, water daily, harvest Crops + Seeds + XP, and cook <b>Food Buffs</b> (Bread, Baked Potato, Golden Carrot, Pumpkin Pie) to eat or sell!</div>
-        <div><b>6. Basement Enchanting &amp; Market:</b> Earn MC XP from mining (Coal, Lapis, Quartz, Diamond, Debris), forging, &amp; harvesting. Spend <b>1–3 Lapis + XP Levels</b> at the 3-slot Enchanting Table (boosted by up to 15 Bookshelves) or buy/sell Ores, Tools, Seeds, Food &amp; Enchanted Books at the <b>Market</b>!</div>
+        <div><b>1. Daily Cap (3/4 Active + 1/4 Sleep):</b> Mining &amp; Forging each use <b>1/4</b> of Kaela's day. Backyard Farm, Basement Enchanting/Grindstone, Anvil Repair &amp; Pemaloe Order Delivery cost <b>0</b> actions!</div>
+        <div><b>2. Missed-Beat Punishments:</b> Missing beats in Mining can chip/shatter ores (-1 to 0 yield). Missing beats in Forging can make gear <b>Defective</b> (-20% to -50% value, fixable at Anvil) or <b>Broken Scrap</b> (unsellable — salvage at Basement Grindstone for 1 ore + XP!).</div>
+        <div><b>3. Manual Pemaloe Courier Delivery &amp; Reputation:</b> Forged items go into your Chest first. Hand matching gear to the <b>Pemaloe Courier</b> in Orders to collect Coins &amp; raise your <b>Shop Reputation Rank</b> (Masterwork boosts tips &amp; VIP orders; Defective/expired orders lower Reputation!).</div>
+        <div><b>4. 4 MC Mines &amp; Spare Tools:</b> Overworld Mineshaft (Coal/Iron), <b>Badlands Gold Mesa</b> (Gold/Coal/Iron), Deepslate Caverns (Lapis/Diamond), &amp; The Nether (Quartz/Debris — needs Diamond Pickaxe!). Forge at least <b>1 spare Pickaxe</b> in Free Craft so durability breakage never traps you on Wood!</div>
+        <div><b>5. Anvil Repair &amp; Basement Grindstone (Free):</b> Use the Workshop Anvil's <b>Repair &amp; Combine</b> tab to mend durability, reforge Defective gear, or combine matching tools. Use the Basement <b>Grindstone</b> to strip enchantments for XP or salvage Broken Scrap!</div>
+        <div><b>6. Double-Time (2×), Farm &amp; Enchanting:</b> Toggle <b>2× Double-Time</b> on Mining (48 on-beat blocks) or Forging (1–8 items) for +35% XP! Farm crops in the Backyard for Food Buffs, and spend Lapis + XP Levels at the 3-slot Enchanting Table (boosted by up to 15 Bookshelves).</div>
       </div>
       <button id="help-close" class="px-btn primary">GOT IT!</button>
     </div>

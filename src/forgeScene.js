@@ -10,6 +10,11 @@
  */
 import { ParticleSystem } from "./particles.js";
 import { beatToSec, secToBeat, buildForgeQueueBeatmap } from "./beatmap.js";
+import {
+  evaluateForgeQuality,
+  getDayPhaseMeta,
+  getGearStageForQuality,
+} from "./gameData.js";
 
 const PERFECT_WIN_NORMAL = 0.075;
 const GOOD_WIN_NORMAL = 0.160;
@@ -51,6 +56,7 @@ export class ForgeScene {
     this.gearStage = 0;
     this.itemStats = [];
     this.itemCompletedFlags = [];
+    this.itemOutcomesCache = [];
     this.gearToast = { title: "", subtitle: "", timer: 0 };
 
     this.score = 0;
@@ -129,16 +135,17 @@ export class ForgeScene {
 
     this.currentQueueIdx = 0;
     this.gearStage = 0;
-    this.itemStats = this.queue.map(() => ({ hits: 0, total: 0, quenched: false }));
+    this.itemStats = this.queue.map(() => ({ hits: 0, total: 0, misses: 0, quenched: false, quenchMissed: false }));
     for (const n of this.notes) {
       if (this.itemStats[n.queueIndex]) this.itemStats[n.queueIndex].total++;
     }
     this.itemCompletedFlags = this.queue.map(() => false);
+    this.itemOutcomesCache = this.queue.map(() => null);
 
     const first = this.currentItem;
     this.gearToast = {
       title: `${this.isRush ? "2× RUSH FORGE  •  " : ""}1/${this.queue.length}  ${first.name.toUpperCase()}`,
-      subtitle: first.orderId ? `Order for ${first.client} (+${first.reward}c)` : "Crafting into Workshop Stock",
+      subtitle: first.orderId ? `Target: ${first.client}'s Order (Deliver via Pemaloe after forging!)` : "Forging into Workshop Stock",
       timer: 4.2,
     };
 
@@ -326,7 +333,9 @@ export class ForgeScene {
     }
 
     if (note.stageAfter !== null) {
-      this.gearStage = Math.max(this.gearStage, note.stageAfter);
+      if (note.type !== "quench") {
+        this.gearStage = Math.max(this.gearStage, note.stageAfter);
+      }
     }
   }
 
@@ -408,6 +417,10 @@ export class ForgeScene {
     note.judgment = "miss";
     this.counts.miss++;
     this.combo = 0;
+    if (this.itemStats[note.queueIndex]) {
+      this.itemStats[note.queueIndex].misses++;
+      if (kind === "quench") this.itemStats[note.queueIndex].quenchMissed = true;
+    }
 
     this._setGalonMood("angry", 1.5);
 
@@ -446,22 +459,38 @@ export class ForgeScene {
     this.itemCompletedFlags[qIdx] = true;
     const item = this.queue[qIdx];
     const st = this.itemStats[qIdx];
-    const acc = st && st.total > 0 ? st.hits / st.total : 1;
-    const ok = acc >= 0.45;
+    const evalRes = evaluateForgeQuality(st);
+    this.itemOutcomesCache[qIdx] = evalRes;
+    this.gearStage = getGearStageForQuality(evalRes.quality);
 
-    if (ok) {
-      this.gearStage = 4;
+    if (evalRes.quality === "masterwork") {
+      this.app.audio.playSwordComplete();
+      this.gearToast = {
+        title: `★ MASTERWORK ${item.name.toUpperCase()}!`,
+        subtitle: "Stored in Chest (+20% Delivery Bonus & +8 Rep) — Hand to Pemaloe Courier!",
+        timer: 2.6,
+      };
+    } else if (evalRes.quality === "standard") {
       this.app.audio.playSwordComplete();
       this.gearToast = {
         title: `${item.name.toUpperCase()} FORGED!`,
-        subtitle: item.orderId ? `Order Ready for ${item.client}!` : "Added to Workshop Stock!",
-        timer: 2.3,
+        subtitle: "Stored in Workshop Stock — Deliver via Pemaloe Courier for Coins!",
+        timer: 2.5,
+      };
+    } else if (evalRes.quality === "defective") {
+      const cutPct = Math.round(evalRes.defectPenalty * 100);
+      this.app.audio.playDoorLocked();
+      this.gearToast = {
+        title: `⚠ DEFECTIVE ${item.name.toUpperCase()} (-${cutPct}%)!`,
+        subtitle: `${evalRes.misses} missed beat(s) cracked it — Reduced payout or Reforge at Anvil!`,
+        timer: 2.8,
       };
     } else {
+      this.app.audio.playDoorLocked();
       this.gearToast = {
-        title: `${item.name.toUpperCase()} WARPED!`,
-        subtitle: "Accuracy below 45% — couldn't salvage this piece!",
-        timer: 2.3,
+        title: `✗ BROKEN SCRAP: ${item.name.toUpperCase()}!`,
+        subtitle: "Shattered & Unsellable — Salvage at Basement Grindstone for 1 ore + XP!",
+        timer: 2.8,
       };
     }
   }
@@ -640,38 +669,39 @@ export class ForgeScene {
     this.app.audio.stopBurnLoop();
 
     const acc = this.getAccuracy();
-    if (acc >= 90) this.earnedRank = "S";
-    else if (acc >= 78) this.earnedRank = "A";
-    else if (acc >= 62) this.earnedRank = "B";
-    else this.earnedRank = "C";
-
-    this.galonMood = this.earnedRank === "C" ? "angry" : "happy";
-
-    const baseTip = this.earnedRank === "S" ? 1.25 : this.earnedRank === "A" ? 1.1 : this.earnedRank === "B" ? 1.0 : 0.8;
-    const rushBonus = this.isRush ? 1.15 : 1.0;
-    const foodCoinBonus = this.activeFoodBuff === "coin_tip" ? 1.25 : 1.0;
-    const tipMult = baseTip * rushBonus * foodCoinBonus;
     const xpMult = (this.isRush ? 1.35 : 1.0) * (this.activeFoodBuff === "xp_boost" ? 1.30 : 1.0);
 
     let totalXpEarned = 0;
     const itemOutcomes = this.queue.map((item, idx) => {
-      const st = this.itemStats[idx] || { hits: 0, total: 1 };
-      const itemAcc = st.total > 0 ? Math.round((st.hits / st.total) * 100) : 100;
-      const success = itemAcc >= 45;
-      const earnedCoins = success && item.orderId ? Math.round((item.reward * tipMult) / 5) * 5 : 0;
-      if (success) {
+      const evalRes = this.itemOutcomesCache[idx] || evaluateForgeQuality(this.itemStats[idx]);
+      this.itemOutcomesCache[idx] = evalRes;
+      const isBroken = evalRes.quality === "broken";
+      if (!isBroken) {
         totalXpEarned += Math.max(1, Math.round((item.forgeXp || 3) * xpMult));
+      } else {
+        totalXpEarned += 1;
       }
       return {
         ...item,
-        itemAcc,
-        success,
-        earnedCoins,
+        itemAcc: evalRes.itemAcc,
+        misses: evalRes.misses,
+        quality: evalRes.quality,
+        defectPenalty: evalRes.defectPenalty,
+        success: !isBroken,
       };
     });
 
-    const forgedCount = itemOutcomes.filter((o) => o.success).length;
-    const totalCoinsEarned = itemOutcomes.reduce((s, o) => s + o.earnedCoins, 0);
+    const forgedCount = itemOutcomes.filter((o) => o.quality !== "broken").length;
+    const brokenCount = itemOutcomes.filter((o) => o.quality === "broken").length;
+    const defectiveCount = itemOutcomes.filter((o) => o.quality === "defective").length;
+
+    if (forgedCount === 0) this.earnedRank = "C";
+    else if (acc >= 90 && brokenCount === 0 && defectiveCount === 0) this.earnedRank = "S";
+    else if (acc >= 78 && brokenCount === 0) this.earnedRank = "A";
+    else if (acc >= 62) this.earnedRank = "B";
+    else this.earnedRank = "C";
+
+    this.galonMood = this.earnedRank === "C" ? "angry" : "happy";
 
     this.finalSummary = {
       stage: "forge",
@@ -683,8 +713,10 @@ export class ForgeScene {
       counts: { ...this.counts },
       itemOutcomes,
       forgedCount,
+      brokenCount,
+      defectiveCount,
       targetCount: this.queue.length,
-      totalCoinsEarned,
+      totalCoinsEarned: 0, // Manual Delivery required via Pemaloe Courier!
       xpGained: totalXpEarned,
     };
 
@@ -738,7 +770,8 @@ export class ForgeScene {
       ctx.translate(sx, sy);
     }
 
-    sprites.drawFrame(ctx, "forge_stage_bg", 0, 0, 0);
+    const phase = getDayPhaseMeta(this.app.state.slotsUsed);
+    sprites.drawFrame(ctx, phase.isDay ? "forge_stage_bg_day" : "forge_stage_bg", 0, 0, 0);
 
     const fireBase = this.fireLevel * 4;
     const fireF = fireBase + (Math.floor(this.localTime * (8 + this.fireLevel * 3)) % 4);
@@ -788,7 +821,22 @@ export class ForgeScene {
   }
 
   _renderSingleGear(ctx, sprites, kaelaAnim, kx) {
-    if (this.resultShown || this.songBeat < 4) return;
+    // RESULTS SCREEN: Dynamically present Kaela's ACTUAL finished forged gear across her open hands!
+    if (this.resultShown) {
+      const outcomes = this.finalSummary?.itemOutcomes || [];
+      const showcase = outcomes[outcomes.length - 1] || this.currentItem;
+      if (!showcase) return;
+      const stage = getGearStageForQuality(showcase.quality || "standard");
+      const rf = kaelaAnim.frame % 2;
+      const bob = this.earnedRank === "S" ? (rf === 1 ? -2 : 0) : (rf === 1 ? 1 : 0);
+      // Center of Kaela's open hands in kaela_forge_results is (kx + 80, KAELA_BASE_Y + 84 + bob)
+      sprites.drawGear(ctx, showcase.materialIdx ?? 0, showcase.shapeIdx ?? 0, stage, kx + 50, KAELA_BASE_Y + 71 + bob, {
+        dw: 60,
+        dh: 30,
+      });
+      return;
+    }
+    if (this.songBeat < 4) return;
     const item = this.currentItem;
     if (!item) return;
 
@@ -835,21 +883,24 @@ export class ForgeScene {
 
     // C. WATER QUENCH: Handle UP inside tongs, tool/blade head plunges STRAIGHT DOWN into Oak Water Barrel!
     if (base === "quench") {
-      const qx = kx + 154 - 24;
+      const qx = kx + 158 - 24;
+      const doneStage = this.gearStage >= 4 ? this.gearStage : 4;
       if (f === 0) {
-        sprites.drawGear(ctx, mIdx, sIdx, 3, qx, 82, { flipX: true, rotation: -Math.PI / 2 });
+        // Hover cleanly above the oak barrel surface ready to plunge!
+        sprites.drawGear(ctx, mIdx, sIdx, 3, qx, 72, { flipX: true, rotation: -Math.PI / 2 });
       } else if (f === 1 || f === 2) {
-        const qStage = f === 1 ? 3 : 4;
+        // Submerge cleanly INSIDE the blue water ellipse, clipped tightly at water line y=110 (never over front wooden rim!)
+        const qStage = f === 1 ? 3 : doneStage;
         ctx.save();
         ctx.beginPath();
-        ctx.rect(226, 56, 94, 55);
+        ctx.rect(240, 56, 66, 54);
         ctx.clip();
         sprites.drawGear(ctx, mIdx, sIdx, qStage, qx, 96, { flipX: true, rotation: -Math.PI / 2 });
         ctx.restore();
       } else if (f === 3) {
-        sprites.drawGear(ctx, mIdx, sIdx, 4, qx - 2, 74, { flipX: true, rotation: -Math.PI / 2 });
+        sprites.drawGear(ctx, mIdx, sIdx, doneStage, qx - 2, 70, { flipX: true, rotation: -Math.PI / 2 });
       } else {
-        sprites.drawGear(ctx, mIdx, sIdx, 0, qx - 4, 88, { flipX: true, rotation: -Math.PI / 2 + 0.35 });
+        sprites.drawGear(ctx, mIdx, sIdx, this.gearStage >= 5 ? this.gearStage : 5, qx - 4, 84, { flipX: true, rotation: -Math.PI / 2 + 0.35 });
       }
       return;
     }

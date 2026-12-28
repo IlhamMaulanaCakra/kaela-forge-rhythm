@@ -143,8 +143,8 @@ function buildHitBeats(startBeat, span, hits, doubleTime) {
   if (doubleTime) {
     if (hits <= 2) return [startBeat, startBeat + 1.0];
     if (hits === 3) return [startBeat, startBeat + 1.0, startBeat + 2.0];
-    // 4-hit tough block in Double-Time: crisp 0.5-beat double-tap burst!
-    return [startBeat, startBeat + 0.5, startBeat + 1.5, startBeat + 2.0];
+    // 4-hit tough block in Double-Time: strictly ON-BEAT 1-2-3-4 quarter-note strikes (1.0 beat = 476ms)!
+    return [startBeat, startBeat + 1.0, startBeat + 2.0, startBeat + 3.0];
   }
   if (hits <= 2) return [startBeat, startBeat + 2];
   if (hits === 3) {
@@ -205,6 +205,7 @@ export function buildMiningBeatmap(mineId = "mineshaft", options = {}, rng = Mat
         yieldCount: rolled.yieldCount,
         hitsTotal: 1,
         hitsDone: 0,
+        missedHits: 0,
         broken: false,
         shakeTimer: 0,
         revealFlash: 0,
@@ -240,6 +241,7 @@ export function buildMiningBeatmap(mineId = "mineshaft", options = {}, rng = Mat
         yieldCount: rolled.yieldCount,
         hitsTotal: beatList.length,
         hitsDone: 0,
+        missedHits: 0,
         broken: false,
         shakeTimer: 0,
         revealFlash: 0,

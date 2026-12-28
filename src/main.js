@@ -32,10 +32,12 @@ import {
   MINES,
   ORES,
   ORE_LIST,
+  QUALITY_META,
   TOOL_STATS,
   WORKSHOP_UPGRADES,
   applyCraftCost,
   applyEnchantToItem,
+  canCombineToolsOnAnvil,
   checkCraftAffordability,
   createGearItem,
   createStarterFarmPlots,
@@ -44,11 +46,18 @@ import {
   formatEnchantList,
   generateDailyOrders,
   generateMarketBooks,
+  getAnvilOreRepairInfo,
   getDayPhaseMeta,
   getEnchantLevel,
   getEnchantTableOffers,
   getGearMeta,
   getGearSellPrice,
+  getGearStageForQuality,
+  getGrindstoneDisenchantXp,
+  getGrindstoneSalvage,
+  getOrderDeliveryPayout,
+  getReputationInfo,
+  getSpareToolAdvice,
   getToolMarketBuyPrice,
   grantXpToState,
   refundCraftCost,
@@ -65,6 +74,7 @@ function createFreshState() {
     dayNumber: 1,
     slotsUsed: 0,
     coins: 30, // Tiny starter pocket change (can buy seeds or save for upgrades!)
+    reputation: 0, // Shop Reputation Rank (0..120)
     xpLevel: 0,
     xpPoints: 0,
     bookshelves: 0,
@@ -127,13 +137,13 @@ class KaelaForgeApp {
     this.mineDoubleTime = false;
     this.forgeModalOpen = false;
     this.forgeDoubleTime = false;
-    this.forgePickerTab = "orders"; // orders | free
+    this.forgePickerTab = "orders"; // orders | free | repair
     this.forgeFreeMat = "iron";
     this.draftForgeQueue = [];
     this.kitchenModalOpen = false;
     this.selectedSeed = "wheat";
     this.enchantModalOpen = false;
-    this.enchantTab = "table"; // table | books
+    this.enchantTab = "table"; // table | books | grindstone
     this.selectedEnchantUid = null;
     this.selectedBookUid = null;
     this.resetConfirmArmed = false;
@@ -293,15 +303,19 @@ class KaelaForgeApp {
       if (!raw) return createFreshState();
       const parsed = JSON.parse(raw);
       const fresh = createFreshState();
+      const normGear = (g) => (g ? { quality: "standard", defectPenalty: 0, enchantments: [], ...g } : g);
+      const eq = { ...fresh.equipped, ...(parsed.equipped || {}) };
+      for (const k of ["pickaxe", "hoe", "shovel"]) eq[k] = normGear(eq[k]);
       return {
         ...fresh,
         ...parsed,
+        reputation: typeof parsed.reputation === "number" ? parsed.reputation : 0,
         inventory: { ...fresh.inventory, ...(parsed.inventory || {}) },
-        equipped: { ...fresh.equipped, ...(parsed.equipped || {}) },
+        equipped: eq,
         seeds: { ...fresh.seeds, ...(parsed.seeds || {}) },
         crops: { ...fresh.crops, ...(parsed.crops || {}) },
         foods: { ...fresh.foods, ...(parsed.foods || {}) },
-        gearItems: Array.isArray(parsed.gearItems) ? parsed.gearItems : [],
+        gearItems: Array.isArray(parsed.gearItems) ? parsed.gearItems.map(normGear) : [],
         books: Array.isArray(parsed.books) ? parsed.books : [],
         marketBooks: Array.isArray(parsed.marketBooks) && parsed.marketBooks.length ? parsed.marketBooks : fresh.marketBooks,
         farmPlots: Array.isArray(parsed.farmPlots) && parsed.farmPlots.length === 6 ? parsed.farmPlots : fresh.farmPlots,
@@ -406,7 +420,7 @@ class KaelaForgeApp {
       p.watered = false;
     }
 
-    // Decrement order deadlines & expire any hitting 0!
+    // Decrement order deadlines & expire any hitting 0 (-6 Reputation each!)
     let expiredCount = 0;
     const kept = [];
     for (const ord of this.state.orders) {
@@ -414,8 +428,11 @@ class KaelaForgeApp {
       if (nextDays <= 0) expiredCount++;
       else kept.push({ ...ord, daysLeft: nextDays });
     }
+    if (expiredCount > 0) {
+      this.state.reputation = Math.max(0, (this.state.reputation || 0) - expiredCount * 6);
+    }
 
-    const fresh = generateDailyOrders(this.state.dayNumber, kept.length);
+    const fresh = generateDailyOrders(this.state.dayNumber, kept.length, this.state.reputation || 0);
     this.state.orders = [...kept, ...fresh].slice(0, MAX_ORDERS);
     this.saveState();
     this.updateToolbarUI();
@@ -446,27 +463,25 @@ class KaelaForgeApp {
 
   commitForgeResults(summary) {
     this.state.slotsUsed = Math.min(ACTIONS_PER_DAY, this.state.slotsUsed + 1);
-    this.state.activeBuff = null; // Shift buff consumed!
-    this.state.coins += summary.totalCoinsEarned || 0;
-
-    const fulfilledIds = new Set();
-    for (const out of summary.itemOutcomes || []) {
-      if (!out.success) continue;
-      const gKey = `${out.material}_${out.shape}`;
-      if (!this.state.forgedGallery.includes(gKey)) {
-        this.state.forgedGallery.push(gKey);
-      }
-      if (out.orderId) {
-        fulfilledIds.add(out.orderId);
-        this.state.totalCompletedOrders++;
-      } else {
-        const preserved = out.paidCost?.preservedEnchants || [];
-        this.state.gearItems.push(createGearItem(out.material, out.shape, preserved));
-      }
+    // Keep Pumpkin Pie ("coin_tip") buff for manual Order Delivery; consume Forge timing/XP buffs!
+    if (this.state.activeBuff && this.state.activeBuff !== "coin_tip") {
+      this.state.activeBuff = null;
     }
 
-    if (fulfilledIds.size > 0) {
-      this.state.orders = this.state.orders.filter((o) => !fulfilledIds.has(o.id));
+    // Manual Delivery Rule: ALL forged items (Masterwork, Standard, Defective, & Broken Scrap)
+    // go into Workshop Stock first — Kaela hands matching gear to the Pemaloe Courier to collect Coins!
+    for (const out of summary.itemOutcomes || []) {
+      const q = out.quality || (out.success ? "standard" : "broken");
+      const preserved = q === "broken" ? [] : (out.paidCost?.preservedEnchants || []);
+      const created = createGearItem(out.material, out.shape, preserved, q, out.defectPenalty || 0);
+      this.state.gearItems.push(created);
+
+      if (q !== "broken") {
+        const gKey = `${out.material}_${out.shape}`;
+        if (!this.state.forgedGallery.includes(gKey)) {
+          this.state.forgedGallery.push(gKey);
+        }
+      }
     }
 
     grantXpToState(this.state, summary.xpGained || 0);
@@ -643,21 +658,130 @@ class KaelaForgeApp {
 
   // ==================== ORDERS, EQUIPMENT, MARKET & ENCHANTING ACTIONS ====================
 
-  deliverOrderFromStock(orderId) {
+  deliverOrderFromStock(orderId, specificUid = null) {
     const idx = this.state.orders.findIndex((o) => o.id === orderId);
     if (idx < 0) return false;
     const ord = this.state.orders[idx];
-    const gIdx = this.state.gearItems.findIndex((g) => doesGearMatchOrder(g, ord));
-    if (gIdx < 0) return false;
 
-    const item = this.state.gearItems.splice(gIdx, 1)[0];
+    // Prefer highest-quality matching gear (Masterwork > Standard > Defective); Broken is NEVER deliverable!
+    const rankOrder = { masterwork: 0, standard: 1, defective: 2 };
+    const candidates = this.state.gearItems
+      .map((g, gi) => ({ g, gi }))
+      .filter(({ g }) => doesGearMatchOrder(g, ord))
+      .sort((a, b) => (rankOrder[a.g.quality || "standard"] ?? 1) - (rankOrder[b.g.quality || "standard"] ?? 1));
+
+    const picked = specificUid ? candidates.find((c) => c.g.uid === specificUid) : candidates[0];
+    if (!picked) return false;
+
+    const item = this.state.gearItems.splice(picked.gi, 1)[0];
     this.state.orders.splice(idx, 1);
-    // Bonus tip if delivering an enchanted piece to an unenchanted order!
-    const extraBonus = !ord.requiredEnchant && (item.enchantments?.length || 0) > 0 ? Math.round(ord.reward * 0.25) : 0;
-    this.state.coins += ord.reward + extraBonus;
+
+    const payout = getOrderDeliveryPayout(ord, item, this.state.reputation || 0, this.state.activeBuff);
+    if (this.state.activeBuff === "coin_tip") this.state.activeBuff = null;
+    this.state.coins += payout.coins;
+    this.state.reputation = Math.max(0, Math.min(120, (this.state.reputation || 0) + payout.repDelta));
     this.state.totalCompletedOrders++;
     this.saveState();
     this.audio.playSwordComplete();
+    this.updateToolbarUI();
+
+    // Close modal & play Front-Door Pemaloe Courier hand-off cameo right inside Kaela's Workshop!
+    this.closeAllWorkshopModals();
+    this.hub.playDeliveryCameo({
+      order: ord,
+      item,
+      coins: payout.coins,
+      repDelta: payout.repDelta,
+      quality: item.quality || "standard",
+    });
+    return true;
+  }
+
+  // ==================== ANVIL REPAIR & COMBINE + BASEMENT GRINDSTONE ====================
+
+  anvilRepairItem(itemUid) {
+    const found = this._getAllEnchantableItems().find((e) => e.item.uid === itemUid);
+    if (!found) return false;
+    const info = getAnvilOreRepairInfo(found.item);
+    if (!info) return false;
+    if ((this.state.inventory[info.oreId] || 0) < info.oreQty) return false;
+    if (this.state.xpLevel < info.xpLevelCost) return false;
+
+    this.state.inventory[info.oreId] -= info.oreQty;
+    this.state.xpLevel -= info.xpLevelCost;
+    found.item.durability = Math.min(found.item.maxDurability, found.item.durability + info.restoreAmt);
+    if (info.fixesDefect) {
+      found.item.quality = "standard";
+      found.item.defectPenalty = 0;
+    }
+    this.saveState();
+    this.audio.playHammerClank("perfect");
+    this.updateToolbarUI();
+    return true;
+  }
+
+  anvilCombineItems(primaryUid, sacrificeUid) {
+    const all = this._getAllEnchantableItems();
+    const pEntry = all.find((e) => e.item.uid === primaryUid);
+    const sIdx = this.state.gearItems.findIndex((g) => g.uid === sacrificeUid);
+    if (!pEntry || sIdx < 0) return false;
+    const sac = this.state.gearItems[sIdx];
+    if (!canCombineToolsOnAnvil(pEntry.item, sac)) return false;
+    if (this.state.xpLevel < 2) return false;
+
+    this.state.xpLevel -= 2;
+    this.state.gearItems.splice(sIdx, 1);
+    const bonus = Math.ceil(pEntry.item.maxDurability * 0.15);
+    pEntry.item.durability = Math.min(pEntry.item.maxDurability, pEntry.item.durability + sac.durability + bonus);
+    // Keep the superior quality tier!
+    const qRank = { masterwork: 3, standard: 2, defective: 1, broken: 0 };
+    if ((qRank[sac.quality || "standard"] || 2) > (qRank[pEntry.item.quality || "standard"] || 2)) {
+      pEntry.item.quality = sac.quality || "standard";
+      pEntry.item.defectPenalty = sac.defectPenalty || 0;
+    }
+    for (const ench of sac.enchantments || []) {
+      applyEnchantToItem(pEntry.item, ench);
+    }
+    this.saveState();
+    this.audio.playSwordComplete();
+    this.updateToolbarUI();
+    return true;
+  }
+
+  grindstoneDisenchant(itemUid) {
+    const found = this._getAllEnchantableItems().find((e) => e.item.uid === itemUid);
+    if (!found) return false;
+    const xp = getGrindstoneDisenchantXp(found.item);
+    if (xp <= 0) return false;
+    found.item.enchantments = [];
+    grantXpToState(this.state, xp);
+    this.saveState();
+    this.audio.playUISelect(true);
+    this.updateToolbarUI();
+    return true;
+  }
+
+  grindstoneSalvageBroken(itemUid) {
+    const idx = this.state.gearItems.findIndex((g) => g.uid === itemUid);
+    if (idx < 0) return false;
+    const item = this.state.gearItems[idx];
+    const salv = getGrindstoneSalvage(item);
+    if (!salv) return false;
+    this.state.gearItems.splice(idx, 1);
+    this.state.inventory[salv.oreId] = (this.state.inventory[salv.oreId] || 0) + salv.oreQty;
+    grantXpToState(this.state, salv.xp);
+    this.saveState();
+    this.audio.playPickaxeHit("perfect", true, true);
+    this.updateToolbarUI();
+    return true;
+  }
+
+  discardBrokenItem(itemUid) {
+    const idx = this.state.gearItems.findIndex((g) => g.uid === itemUid && g.quality === "broken");
+    if (idx < 0) return false;
+    this.state.gearItems.splice(idx, 1);
+    this.saveState();
+    this.audio.playUISelect(false);
     this.updateToolbarUI();
     return true;
   }
@@ -678,6 +802,7 @@ class KaelaForgeApp {
     const idx = this.state.gearItems.findIndex((g) => g.uid === uid);
     if (idx < 0) return false;
     const item = this.state.gearItems[idx];
+    if (item.quality === "broken") return false;
     if (!["pickaxe", "hoe", "shovel"].includes(item.shape)) return false;
     const old = this.state.equipped[item.shape];
     this.state.gearItems.splice(idx, 1);
@@ -846,12 +971,58 @@ class KaelaForgeApp {
     const list = [];
     for (const slot of ["pickaxe", "hoe", "shovel"]) {
       const t = this.getEquippedTool(slot);
-      if (t && t.material !== "wood") list.push({ item: t, equippedSlot: slot });
+      if (t && t.material !== "wood" && t.quality !== "broken") list.push({ item: t, equippedSlot: slot });
     }
     for (const g of this.state.gearItems) {
-      if (g.material !== "wood") list.push({ item: g, equippedSlot: null });
+      if (g.material !== "wood" && g.quality !== "broken") list.push({ item: g, equippedSlot: null });
     }
     return list;
+  }
+
+  _makeGearIconEl(materialId, shapeId, quality = "standard", enchantments = [], small = false) {
+    const meta = getGearMeta(materialId, shapeId);
+    const stg = getGearStageForQuality(quality);
+    const url = this.sprites.getGearIconDataUrl(materialId, meta.shapeIdx, stg);
+    const wrap = document.createElement("div");
+    const hasEnch = Array.isArray(enchantments) && enchantments.length > 0;
+    wrap.className = `gear-ico-wrap${small ? " sm" : ""}${quality === "masterwork" ? " masterwork" : ""}${quality === "defective" ? " defective" : ""}${quality === "broken" ? " broken" : ""}${hasEnch ? " enchanted" : ""}`;
+    if (url) {
+      const img = document.createElement("img");
+      img.className = "gear-ico-img";
+      img.src = url;
+      img.alt = meta.name;
+      wrap.appendChild(img);
+    }
+    return wrap;
+  }
+
+  _qualityBadgeHtml(item) {
+    const q = item?.quality || "standard";
+    if (q === "masterwork") return `<span class="ws-tag gold">★ MASTERWORK</span>`;
+    if (q === "defective") return `<span class="ws-tag red">⚠ DEFECT -${Math.round((item.defectPenalty || 0.25) * 100)}%</span>`;
+    if (q === "broken") return `<span class="ws-tag red">✗ BROKEN SCRAP</span>`;
+    return "";
+  }
+
+  _makeSpareAdviceBanner(withCraftJump = false) {
+    const adv = getSpareToolAdvice(this.state);
+    if (!adv) return null;
+    const el = document.createElement("div");
+    el.className = `ws-advice-banner ${adv.level}`;
+    const txt = document.createElement("span");
+    txt.textContent = adv.text;
+    el.appendChild(txt);
+    if (withCraftJump && this.getActionsLeft() > 0) {
+      const btn = document.createElement("button");
+      btn.className = "px-btn active";
+      btn.style.flexShrink = "0";
+      btn.textContent = "Forge Spare";
+      btn.addEventListener("click", () => {
+        this.openForgeModal(null, "free");
+      });
+      el.appendChild(btn);
+    }
+    return el;
   }
 
   performTableEnchant(itemUid, slotIdx) {
@@ -971,8 +1142,9 @@ class KaelaForgeApp {
 
   renderLedgerModal() {
     if (!this.ledgerOpen) return;
+    const repInfo = getReputationInfo(this.state.reputation);
     document.getElementById("ledger-summary").textContent =
-      `Day ${this.state.dayNumber} • ${this.getActionsLeft()}/${ACTIONS_PER_DAY} Act • ${this.state.coins}c • Lv ${this.state.xpLevel} XP • Declines ${this.state.declinesLeftToday}/${MAX_DECLINES_PER_DAY}`;
+      `Day ${this.state.dayNumber} • ${this.getActionsLeft()}/${ACTIONS_PER_DAY} Act • ${this.state.coins}c • ${repInfo.title} (${repInfo.rep} Rep) • Lv ${this.state.xpLevel} XP`;
     document.getElementById("tab-orders-cnt").textContent = String(this.state.orders.length);
 
     for (const [id, tabName] of [["tab-orders", "orders"], ["tab-chest", "chest"], ["tab-market", "market"], ["tab-shop", "shop"]]) {
@@ -994,49 +1166,88 @@ class KaelaForgeApp {
   }
 
   _renderOrdersTab(body) {
+    const repInfo = getReputationInfo(this.state.reputation);
+    const repCard = document.createElement("div");
+    repCard.className = "ws-card";
+    const pct = repInfo.next
+      ? Math.min(100, Math.round(((repInfo.rep - repInfo.min) / Math.max(1, repInfo.next.min - repInfo.min)) * 100))
+      : 100;
+    repCard.innerHTML = `
+      <div class="ws-card-info">
+        <div class="ws-card-title">
+          <span style="color:${repInfo.color}">★ ${repInfo.title.toUpperCase()}</span>
+          <span class="ws-tag gold">${repInfo.rep} Rep • +${Math.round(repInfo.tipBonus * 100)}% Tips</span>
+          ${repInfo.next ? `<span class="ws-tag">Next: ${repInfo.next.title} (${repInfo.next.min})</span>` : `<span class="ws-tag green">MAX RANK!</span>`}
+        </div>
+        <div class="ws-card-meta">Deliver via Pemaloe Courier (0 Day Cost): Masterwork +8 Rep • Standard +4 • Defective -5 • Expired -6</div>
+        <div class="ws-rep-bar"><div class="ws-rep-fill" style="width:${pct}%"></div></div>
+      </div>`;
+    body.appendChild(repCard);
+
     if (this.state.orders.length === 0) {
-      body.innerHTML = `<div class="ws-empty">No active orders right now! Sleep in Bed (1/4 Rest) to receive 2–4 fresh orders tomorrow morning.</div>`;
+      const em = document.createElement("div");
+      em.className = "ws-empty";
+      em.textContent = "No active orders right now! Sleep in Bed (1/4 Rest) to receive 2–4 fresh orders tomorrow morning.";
+      body.appendChild(em);
       return;
     }
 
+    const rankOrder = { masterwork: 0, standard: 1, defective: 2 };
     const sorted = [...this.state.orders].sort((a, b) => a.daysLeft - b.daysLeft);
     for (const ord of sorted) {
       const meta = getGearMeta(ord.material, ord.shape);
-      const stockMatch = this.state.gearItems.find((g) => doesGearMatchOrder(g, ord));
+      const matchingItems = this.state.gearItems
+        .filter((g) => doesGearMatchOrder(g, ord))
+        .sort((a, b) => (rankOrder[a.quality || "standard"] ?? 1) - (rankOrder[b.quality || "standard"] ?? 1));
+      const bestMatch = matchingItems[0] || null;
       const afford = checkCraftAffordability(this.state.inventory, this.state.gearItems, ord.material, ord.shape);
+      const payout = bestMatch ? getOrderDeliveryPayout(ord, bestMatch, this.state.reputation, this.state.activeBuff) : null;
 
       const card = document.createElement("div");
-      card.className = `ws-card${stockMatch || afford.canCraft ? " ready" : ""}${ord.daysLeft === 1 ? " urgent" : ""}`;
+      card.className = `ws-card${bestMatch || afford.canCraft ? " ready" : ""}${ord.daysLeft === 1 ? " urgent" : ""}`;
 
+      const lead = document.createElement("div");
+      lead.className = "ws-card-lead";
+      const iconEl = this._makeGearIconEl(
+        ord.material,
+        ord.shape,
+        bestMatch ? bestMatch.quality : "standard",
+        bestMatch ? bestMatch.enchantments : (ord.requiredEnchant ? [{ id: "sharpness", level: 1 }] : [])
+      );
       const info = document.createElement("div");
       info.className = "ws-card-info";
       const enchBadge = ord.requiredEnchant ? `<span class="ws-tag" style="color:#d8a8ff;border-color:#a86cff">${ord.requiredEnchant.label}</span>` : "";
+      const matchBadge = bestMatch ? this._qualityBadgeHtml(bestMatch) : "";
       info.innerHTML = `
         <div class="ws-card-title">
           <span style="color:${meta.accent}">${meta.name}</span>
           ${enchBadge}
-          <span class="ws-tag gold">+${ord.reward}c</span>
+          ${matchBadge}
+          <span class="ws-tag gold">Base ${ord.reward}c</span>
           <span class="ws-tag ${ord.daysLeft === 1 ? "red" : "cyan"}">${ord.daysLeft === 1 ? "LAST DAY!" : `${ord.daysLeft}d left`}</span>
         </div>
         <div class="ws-card-meta">Client: ${ord.client}  •  Recipe: ${afford.costText}</div>
         <div class="ws-card-meta">${
-          stockMatch
-            ? `<span class="ws-tag green">MATCH IN STOCK — DELIVER NOW!</span>`
+          bestMatch
+            ? bestMatch.quality === "defective"
+              ? `<span class="ws-tag red">DEFECTIVE IN CHEST — ${payout.coins}c (-5 Rep) or Reforge at Anvil!</span>`
+              : `<span class="ws-tag green">READY IN CHEST — HAND TO PEMALOE COURIER (+${payout.coins}c, +${payout.repDelta} Rep)!</span>`
             : ord.requiredEnchant
-            ? `<span style="color:#d8a8ff">Craft base gear → Enchant in Basement → Deliver!</span>`
+            ? `<span style="color:#d8a8ff">Forge base → Enchant in Basement → Hand to Pemaloe Courier!</span>`
             : afford.canCraft
-            ? `<span class="ws-tag green">ORES &amp; COAL READY TO FORGE!</span>`
+            ? `<span class="ws-tag green">ORES &amp; COAL READY — FORGE AT ANVIL THEN DELIVER!</span>`
             : `Missing ores/Coal — Mine or buy in Market!`
         }</div>`;
+      lead.append(iconEl, info);
 
       const acts = document.createElement("div");
       acts.className = "ws-card-actions";
-      if (stockMatch) {
+      if (bestMatch) {
         const delBtn = document.createElement("button");
         delBtn.className = "px-btn primary";
-        delBtn.textContent = `Deliver (+${ord.reward}c)`;
+        delBtn.textContent = `Pemaloe Deliver (+${payout.coins}c)`;
         delBtn.addEventListener("click", () => {
-          if (this.deliverOrderFromStock(ord.id)) this.renderLedgerModal();
+          this.deliverOrderFromStock(ord.id, bestMatch.uid);
         });
         acts.appendChild(delBtn);
       } else if (afford.canCraft && this.getActionsLeft() > 0) {
@@ -1056,16 +1267,18 @@ class KaelaForgeApp {
       });
       acts.appendChild(decBtn);
 
-      card.append(info, acts);
+      card.append(lead, acts);
       body.appendChild(card);
     }
   }
 
   _renderChestToolsTab(body) {
-    // 1. Equipped Tools (Pickaxe, Hoe, Shovel)
+    const spareBanner = this._makeSpareAdviceBanner(true);
+    if (spareBanner) body.appendChild(spareBanner);
+
     const eqHdr = document.createElement("div");
     eqHdr.className = "ws-card-meta";
-    eqHdr.innerHTML = `<b>KAELA'S EQUIPPED TOOLS</b> (Breakable durability • Enchant in Basement!)`;
+    eqHdr.innerHTML = `<b>KAELA'S EQUIPPED TOOLS</b> (Repair at Anvil • Enchant/Disenchant in Basement!)`;
     body.appendChild(eqHdr);
 
     const eqGrid = document.createElement("div");
@@ -1076,16 +1289,19 @@ class KaelaForgeApp {
       const ench = formatEnchantList(t.enchantments);
       const tile = document.createElement("div");
       tile.className = "ws-ore-tile";
-      tile.innerHTML = `
-        <div>
-          <div style="color:${meta.accent};font-weight:bold;font-size:12px;">${meta.name}</div>
-          <div class="ws-card-meta">Durability: <b>${t.durability}/${t.maxDurability}</b>${ench ? `<br/><span style="color:#d8a8ff">${ench}</span>` : ""}</div>
-        </div>`;
+      const lead = document.createElement("div");
+      lead.className = "ws-card-lead";
+      const ico = this._makeGearIconEl(t.material, slot, t.quality || "standard", t.enchantments, true);
+      const txt = document.createElement("div");
+      txt.innerHTML = `
+        <div style="color:${meta.accent};font-weight:bold;font-size:12px;">${meta.name} ${this._qualityBadgeHtml(t)}</div>
+        <div class="ws-card-meta">Durability: <b>${t.durability}/${t.maxDurability}</b>${ench ? `<br/><span style="color:#d8a8ff">${ench}</span>` : ""}</div>`;
+      lead.append(ico, txt);
+      tile.appendChild(lead);
       eqGrid.appendChild(tile);
     }
     body.appendChild(eqGrid);
 
-    // 2. Active Food Buff & Pantry
     const activeBuffDef = Object.values(FOODS).find((f) => f.buffId === this.state.activeBuff);
     const buffCard = document.createElement("div");
     buffCard.className = `ws-card${activeBuffDef ? " ready" : ""}`;
@@ -1096,7 +1312,6 @@ class KaelaForgeApp {
       </div>`;
     body.appendChild(buffCard);
 
-    // 3. Ore Chest (7 Ores incl. Coal & Lapis!)
     const oreHdr = document.createElement("div");
     oreHdr.className = "ws-card-meta";
     oreHdr.innerHTML = `<b>ORE STORAGE CHEST</b> (Coal fuels Forging • Lapis fuels Enchanting)`;
@@ -1115,52 +1330,81 @@ class KaelaForgeApp {
     }
     body.appendChild(grid);
 
-    // 4. Crafted/Bought Gear Stock (Equip or Sell!)
     const stkHdr = document.createElement("div");
     stkHdr.className = "ws-card-meta";
-    stkHdr.innerHTML = `<b>GEAR STOCK (${this.state.gearItems.length})</b> — Equip Pickaxe/Hoe/Shovel, Deliver Orders, Enchant, or Sell!`;
+    stkHdr.innerHTML = `<b>GEAR STOCK (${this.state.gearItems.length})</b> — Equip Tools, Deliver to Pemaloe, Repair Defective at Anvil, or Salvage Broken at Grindstone!`;
     body.appendChild(stkHdr);
 
     if (this.state.gearItems.length === 0) {
       const em = document.createElement("div");
       em.className = "ws-empty";
-      em.textContent = "No spare tools/weapons in stock. Use Free Craft at the Anvil or buy from the Market!";
+      em.textContent = "No spare tools/weapons in stock. Forge a spare Pickaxe in Free Craft or buy from Market!";
       body.appendChild(em);
     } else {
       for (const g of this.state.gearItems) {
         const meta = getGearMeta(g.material, g.shape);
         const ench = formatEnchantList(g.enchantments);
         const sellP = getGearSellPrice(g);
+        const isBroken = g.quality === "broken";
         const row = document.createElement("div");
-        row.className = "ws-card";
-        row.innerHTML = `
-          <div class="ws-card-info">
-            <div class="ws-card-title">
-              <span style="color:${meta.accent}">${meta.name}</span>
-              <span class="ws-tag">${g.durability}/${g.maxDurability}d</span>
-              ${ench ? `<span class="ws-tag" style="color:#d8a8ff">${ench}</span>` : ""}
-            </div>
-            <div class="ws-card-meta">Market Sell Value: ${sellP}c</div>
-          </div>`;
+        row.className = `ws-card${isBroken ? " urgent" : ""}`;
+
+        const lead = document.createElement("div");
+        lead.className = "ws-card-lead";
+        const ico = this._makeGearIconEl(g.material, g.shape, g.quality || "standard", g.enchantments);
+        const info = document.createElement("div");
+        info.className = "ws-card-info";
+        info.innerHTML = `
+          <div class="ws-card-title">
+            <span style="color:${meta.accent}">${meta.name}</span>
+            ${this._qualityBadgeHtml(g)}
+            ${!isBroken ? `<span class="ws-tag">${g.durability}/${g.maxDurability}d</span>` : ""}
+            ${ench ? `<span class="ws-tag" style="color:#d8a8ff">${ench}</span>` : ""}
+          </div>
+          <div class="ws-card-meta">${
+            isBroken
+              ? "Unsellable & Un-deliverable! Salvage at Basement Grindstone for 1 ore + XP."
+              : `Market Sell Value: ${sellP}c`
+          }</div>`;
+        lead.append(ico, info);
+
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
-        if (["pickaxe", "hoe", "shovel"].includes(g.shape)) {
-          const eqBtn = document.createElement("button");
-          eqBtn.className = "px-btn active";
-          eqBtn.textContent = "Equip";
-          eqBtn.addEventListener("click", () => {
-            if (this.equipFromStock(g.uid)) this.renderLedgerModal();
+        if (isBroken) {
+          const grBtn = document.createElement("button");
+          grBtn.className = "px-btn active";
+          grBtn.textContent = "Grindstone →";
+          grBtn.addEventListener("click", () => {
+            this.closeAllWorkshopModals();
+            this.hub.switchRoom("basement");
+            this.openEnchantModal("grindstone");
           });
-          acts.appendChild(eqBtn);
+          const dsBtn = document.createElement("button");
+          dsBtn.className = "px-btn";
+          dsBtn.textContent = "Discard";
+          dsBtn.addEventListener("click", () => {
+            if (this.discardBrokenItem(g.uid)) this.renderLedgerModal();
+          });
+          acts.append(grBtn, dsBtn);
+        } else {
+          if (["pickaxe", "hoe", "shovel"].includes(g.shape)) {
+            const eqBtn = document.createElement("button");
+            eqBtn.className = "px-btn active";
+            eqBtn.textContent = "Equip";
+            eqBtn.addEventListener("click", () => {
+              if (this.equipFromStock(g.uid)) this.renderLedgerModal();
+            });
+            acts.appendChild(eqBtn);
+          }
+          const slBtn = document.createElement("button");
+          slBtn.className = "px-btn";
+          slBtn.textContent = `Sell (+${sellP}c)`;
+          slBtn.addEventListener("click", () => {
+            if (this.sellGearItem(g.uid)) this.renderLedgerModal();
+          });
+          acts.appendChild(slBtn);
         }
-        const slBtn = document.createElement("button");
-        slBtn.className = "px-btn";
-        slBtn.textContent = `Sell (+${sellP}c)`;
-        slBtn.addEventListener("click", () => {
-          if (this.sellGearItem(g.uid)) this.renderLedgerModal();
-        });
-        acts.appendChild(slBtn);
-        row.appendChild(acts);
+        row.append(lead, acts);
         body.appendChild(row);
       }
     }
@@ -1231,11 +1475,15 @@ class KaelaForgeApp {
         const dur = TOOL_STATS[mat].maxDurability;
         const card = document.createElement("div");
         card.className = "ws-card";
-        card.innerHTML = `
-          <div class="ws-card-info">
-            <div class="ws-card-title"><span style="color:${meta.accent}">${meta.name}</span><span class="ws-tag">${dur} Dur</span></div>
-            <div class="ws-card-meta">${shp === "pickaxe" ? (mat === "diamond" ? "Harvests Ancient Debris & ALL ores!" : mat === "iron" ? "Harvests up to Diamond & Lapis!" : "Fragile, +15% bonus ore luck!") : "Upgraded Backyard Farm tool!"}</div>
-          </div>`;
+        const lead = document.createElement("div");
+        lead.className = "ws-card-lead";
+        lead.appendChild(this._makeGearIconEl(mat, shp, "standard", []));
+        const info = document.createElement("div");
+        info.className = "ws-card-info";
+        info.innerHTML = `
+          <div class="ws-card-title"><span style="color:${meta.accent}">${meta.name}</span><span class="ws-tag">${dur} Dur</span></div>
+          <div class="ws-card-meta">${shp === "pickaxe" ? (mat === "diamond" ? "Harvests Ancient Debris & ALL ores!" : mat === "iron" ? "Harvests up to Diamond & Lapis!" : "Fragile, +15% bonus ore luck!") : "Upgraded Backyard Farm tool!"}</div>`;
+        lead.appendChild(info);
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
         const bBtn = document.createElement("button");
@@ -1244,22 +1492,29 @@ class KaelaForgeApp {
         bBtn.textContent = `Buy (${price}c)`;
         bBtn.addEventListener("click", () => { if (this.buyMarketTool(mat, shp)) this.renderLedgerModal(); });
         acts.appendChild(bBtn);
-        card.appendChild(acts);
+        card.append(lead, acts);
         body.appendChild(card);
       }
 
-      if (this.state.gearItems.length > 0) {
+      const sellable = this.state.gearItems.filter((g) => g.quality !== "broken");
+      if (sellable.length > 0) {
         const sHdr = document.createElement("div");
         sHdr.className = "ws-card-meta";
-        sHdr.innerHTML = `<b>SELL YOUR STOCKED GEAR</b> (Enchantments boost payout!)`;
+        sHdr.innerHTML = `<b>SELL YOUR INTACT GEAR</b> (Masterwork &amp; Enchants boost payout • Broken Scrap cannot be sold!)`;
         body.appendChild(sHdr);
-        for (const g of this.state.gearItems) {
+        for (const g of sellable) {
           const meta = getGearMeta(g.material, g.shape);
           const sellP = getGearSellPrice(g);
           const ench = formatEnchantList(g.enchantments);
           const card = document.createElement("div");
           card.className = "ws-card";
-          card.innerHTML = `<div class="ws-card-info"><div class="ws-card-title"><span style="color:${meta.accent}">${meta.name}</span>${ench ? `<span class="ws-tag" style="color:#d8a8ff">${ench}</span>` : ""}</div><div class="ws-card-meta">Durability ${g.durability}/${g.maxDurability}</div></div>`;
+          const lead = document.createElement("div");
+          lead.className = "ws-card-lead";
+          lead.appendChild(this._makeGearIconEl(g.material, g.shape, g.quality || "standard", g.enchantments));
+          const info = document.createElement("div");
+          info.className = "ws-card-info";
+          info.innerHTML = `<div class="ws-card-title"><span style="color:${meta.accent}">${meta.name}</span>${this._qualityBadgeHtml(g)}${ench ? `<span class="ws-tag" style="color:#d8a8ff">${ench}</span>` : ""}</div><div class="ws-card-meta">Durability ${g.durability}/${g.maxDurability}</div>`;
+          lead.appendChild(info);
           const acts = document.createElement("div");
           acts.className = "ws-card-actions";
           const sBtn = document.createElement("button");
@@ -1267,7 +1522,7 @@ class KaelaForgeApp {
           sBtn.textContent = `Sell (+${sellP}c)`;
           sBtn.addEventListener("click", () => { if (this.sellGearItem(g.uid)) this.renderLedgerModal(); });
           acts.appendChild(sBtn);
-          card.appendChild(acts);
+          card.append(lead, acts);
           body.appendChild(card);
         }
       }
@@ -1503,6 +1758,9 @@ class KaelaForgeApp {
     const list = document.getElementById("mine-list");
     list.innerHTML = "";
 
+    const spareBanner = this._makeSpareAdviceBanner(true);
+    if (spareBanner) list.appendChild(spareBanner);
+
     for (const mine of MINES) {
       const matchingOrders = this.state.orders.filter((o) => mine.usefulFor.includes(o.material));
       const card = document.createElement("div");
@@ -1543,17 +1801,18 @@ class KaelaForgeApp {
     }
   }
 
-  // ==================== FORGE QUEUE PLANNER MODAL (COAL FUEL + DAY-1 2×!) ====================
+  // ==================== FORGE QUEUE PLANNER + ANVIL REPAIR MODAL ====================
 
-  openForgeModal(preselectOrderId = null) {
-    if (this.mode !== "hub" || this.getActionsLeft() <= 0) return;
+  openForgeModal(preselectOrderId = null, defaultTab = null) {
+    if (this.mode !== "hub") return;
     this._clearTouchInputs();
     this.closeAllWorkshopModals();
     this.forgeModalOpen = true;
-    this.forgePickerTab = "orders";
+    const tired = this.getActionsLeft() <= 0;
+    this.forgePickerTab = defaultTab || (tired ? "repair" : "orders");
     this.draftForgeQueue = [];
 
-    if (preselectOrderId) {
+    if (preselectOrderId && !tired) {
       const ord = this.state.orders.find((o) => o.id === preselectOrderId);
       if (ord) this._tryAddDraftItem(ord.material, ord.shape, ord);
     }
@@ -1689,46 +1948,74 @@ class KaelaForgeApp {
 
     document.getElementById("ftab-orders").classList.toggle("active", this.forgePickerTab === "orders");
     document.getElementById("ftab-free").classList.toggle("active", this.forgePickerTab === "free");
+    document.getElementById("ftab-repair").classList.toggle("active", this.forgePickerTab === "repair");
+
+    const isRepairTab = this.forgePickerTab === "repair";
+    qBox.classList.toggle("hidden", isRepairTab);
+    document.getElementById("forge-footer").classList.toggle("hidden", isRepairTab);
 
     const body = document.getElementById("forge-picker-body");
     body.innerHTML = "";
-    const queueFull = this.draftForgeQueue.length >= maxSlots;
+    const tired = this.getActionsLeft() <= 0;
+    const queueFull = tired || this.draftForgeQueue.length >= maxSlots;
+
+    if (isRepairTab) {
+      this._renderAnvilRepairTab(body);
+      return;
+    }
+
+    if (tired) {
+      const warn = document.createElement("div");
+      warn.className = "ws-advice-banner urgent";
+      warn.textContent = "3/4 Daily Actions Used! Sleep in Bed before starting another Forge Shift — Anvil Repair & Combine is still Free!";
+      body.appendChild(warn);
+    }
 
     if (this.forgePickerTab === "orders") {
       if (this.state.orders.length === 0) {
-        body.innerHTML = `<div class="ws-empty">No active orders! Switch to "Free Craft" to forge Pickaxes/Tools or Stock!</div>`;
+        const em = document.createElement("div");
+        em.className = "ws-empty";
+        em.textContent = `No active orders! Switch to "Free Craft" to forge spare Pickaxes/Tools or Stock!`;
+        body.appendChild(em);
       } else {
         for (const ord of this.state.orders) {
           const alreadyQueued = this.draftForgeQueue.some((q) => q.orderId === ord.id);
           const meta = getGearMeta(ord.material, ord.shape);
           const afford = checkCraftAffordability(inv, gear, ord.material, ord.shape);
           const card = document.createElement("div");
-          card.className = `ws-card${afford.canCraft && !alreadyQueued ? " ready" : ""}`;
-          const enchNote = ord.requiredEnchant ? `<span class="ws-tag" style="color:#d8a8ff">${ord.requiredEnchant.label} → Crafts to Stock</span>` : "";
-          card.innerHTML = `
-            <div class="ws-card-info">
-              <div class="ws-card-title">
-                <span style="color:${meta.accent}">${meta.name}</span>
-                ${enchNote}
-                <span class="ws-tag gold">+${ord.reward}c</span>
-              </div>
-              <div class="ws-card-meta">${ord.client}  •  Cost: ${afford.costText}</div>
-            </div>`;
+          card.className = `ws-card${afford.canCraft && !alreadyQueued && !tired ? " ready" : ""}`;
+          const lead = document.createElement("div");
+          lead.className = "ws-card-lead";
+          lead.appendChild(this._makeGearIconEl(ord.material, ord.shape, "standard", ord.requiredEnchant ? [{ id: "sharpness", level: 1 }] : []));
+          const info = document.createElement("div");
+          info.className = "ws-card-info";
+          const enchNote = ord.requiredEnchant ? `<span class="ws-tag" style="color:#d8a8ff">${ord.requiredEnchant.label}</span>` : "";
+          info.innerHTML = `
+            <div class="ws-card-title">
+              <span style="color:${meta.accent}">${meta.name}</span>
+              ${enchNote}
+              <span class="ws-tag gold">Base ${ord.reward}c</span>
+            </div>
+            <div class="ws-card-meta">${ord.client} • Cost: ${afford.costText} • Stored in Chest → Deliver via Pemaloe!</div>`;
+          lead.appendChild(info);
           const acts = document.createElement("div");
           acts.className = "ws-card-actions";
           const addBtn = document.createElement("button");
           addBtn.className = "px-btn" + (afford.canCraft && !alreadyQueued && !queueFull ? " active" : "");
           addBtn.disabled = alreadyQueued || queueFull || !afford.canCraft;
-          addBtn.textContent = alreadyQueued ? "Queued ✓" : !afford.canCraft ? "Need Ores/Coal" : queueFull ? "Queue Full" : (ord.requiredEnchant ? "+ Craft Base" : "+ Queue");
+          addBtn.textContent = tired ? "Need Sleep" : alreadyQueued ? "Queued ✓" : !afford.canCraft ? "Need Ores/Coal" : queueFull ? "Queue Full" : "+ Queue";
           addBtn.addEventListener("click", () => {
             if (this._tryAddDraftItem(ord.material, ord.shape, ord)) this.renderForgeModal();
           });
           acts.appendChild(addBtn);
-          card.appendChild(acts);
+          card.append(lead, acts);
           body.appendChild(card);
         }
       }
     } else {
+      const spareBanner = this._makeSpareAdviceBanner(false);
+      if (spareBanner) body.appendChild(spareBanner);
+
       const matBar = document.createElement("div");
       matBar.className = "ws-mat-bar";
       for (const m of MATERIALS) {
@@ -1747,28 +2034,34 @@ class KaelaForgeApp {
       for (const shp of GEAR_SHAPES) {
         const meta = getGearMeta(this.forgeFreeMat, shp.id);
         const afford = checkCraftAffordability(inv, gear, this.forgeFreeMat, shp.id);
-        const inStock = gear.filter((g) => g.material === this.forgeFreeMat && g.shape === shp.id).length;
+        const inStock = gear.filter((g) => g.material === this.forgeFreeMat && g.shape === shp.id && g.quality !== "broken").length;
+        const recPick = shp.id === "pickaxe" && this.state.gearItems.filter((g) => g.shape === "pickaxe" && g.quality !== "broken").length === 0;
         const card = document.createElement("div");
-        card.className = `ws-card${afford.canCraft ? " ready" : ""}`;
-        card.innerHTML = `
-          <div class="ws-card-info">
-            <div class="ws-card-title">
-              <span style="color:${meta.accent}">${meta.name}</span>
-              ${inStock > 0 ? `<span class="ws-tag cyan">In Stock: ${inStock}</span>` : ""}
-            </div>
-            <div class="ws-card-meta">Cost: ${afford.costText}</div>
-          </div>`;
+        card.className = `ws-card${afford.canCraft && !tired ? " ready" : ""}`;
+        const lead = document.createElement("div");
+        lead.className = "ws-card-lead";
+        lead.appendChild(this._makeGearIconEl(this.forgeFreeMat, shp.id, "standard", []));
+        const info = document.createElement("div");
+        info.className = "ws-card-info";
+        info.innerHTML = `
+          <div class="ws-card-title">
+            <span style="color:${meta.accent}">${meta.name}</span>
+            ${recPick ? `<span class="ws-tag gold">SPARE RECOMMENDED!</span>` : ""}
+            ${inStock > 0 ? `<span class="ws-tag cyan">In Stock: ${inStock}</span>` : ""}
+          </div>
+          <div class="ws-card-meta">Cost: ${afford.costText}</div>`;
+        lead.appendChild(info);
         const acts = document.createElement("div");
         acts.className = "ws-card-actions";
         const addBtn = document.createElement("button");
         addBtn.className = "px-btn" + (afford.canCraft && !queueFull ? " active" : "");
         addBtn.disabled = queueFull || !afford.canCraft;
-        addBtn.textContent = !afford.canCraft ? "Need Ores/Coal" : queueFull ? "Queue Full" : "+ Queue to Stock";
+        addBtn.textContent = tired ? "Need Sleep" : !afford.canCraft ? "Need Ores/Coal" : queueFull ? "Queue Full" : "+ Queue to Stock";
         addBtn.addEventListener("click", () => {
           if (this._tryAddDraftItem(this.forgeFreeMat, shp.id, null)) this.renderForgeModal();
         });
         acts.appendChild(addBtn);
-        card.appendChild(acts);
+        card.append(lead, acts);
         body.appendChild(card);
       }
     }
@@ -1785,13 +2078,112 @@ class KaelaForgeApp {
       count === 0
         ? "Pick at least 1 gear piece"
         : isRush
-        ? `⚡ 2× RUSH (+35% XP, +15% Tip!)`
+        ? `⚡ 2× RUSH (+35% XP!)`
         : `Normal Flow (${count} gear • 80 BPM)`;
     rushNote.classList.toggle("rush", isRush);
 
     const startBtn = document.getElementById("forge-start-btn");
-    startBtn.disabled = count === 0;
+    startBtn.disabled = tired || count === 0;
     startBtn.textContent = `START FORGING (${count}/${maxSlots})`;
+  }
+
+  _renderAnvilRepairTab(body) {
+    const hdr = document.createElement("div");
+    hdr.className = "ws-card-meta";
+    hdr.innerHTML = `<b>ANVIL ORE REPAIR &amp; DEFECT REFORGE (0 DAY COST)</b> — XP Level: <b style="color:#8cff84">Lv ${this.state.xpLevel}</b>`;
+    body.appendChild(hdr);
+
+    const all = this._getAllEnchantableItems();
+    const repairable = all.filter((e) => Boolean(getAnvilOreRepairInfo(e.item)));
+
+    if (repairable.length === 0) {
+      const em = document.createElement("div");
+      em.className = "ws-empty";
+      em.textContent = "All intact tools & gear are at full durability with zero defects! (Salvage Broken Scrap in the Basement Grindstone.)";
+      body.appendChild(em);
+    } else {
+      for (const entry of repairable) {
+        const g = entry.item;
+        const meta = getGearMeta(g.material, g.shape);
+        const rInfo = getAnvilOreRepairInfo(g);
+        const oreName = ORES[rInfo.oreId]?.short || rInfo.oreId;
+        const hasOre = (this.state.inventory[rInfo.oreId] || 0) >= rInfo.oreQty;
+        const hasXp = this.state.xpLevel >= rInfo.xpLevelCost;
+        const can = hasOre && hasXp;
+        const card = document.createElement("div");
+        card.className = `ws-card${can ? " ready" : ""}`;
+        const lead = document.createElement("div");
+        lead.className = "ws-card-lead";
+        lead.appendChild(this._makeGearIconEl(g.material, g.shape, g.quality || "standard", g.enchantments));
+        const info = document.createElement("div");
+        info.className = "ws-card-info";
+        info.innerHTML = `
+          <div class="ws-card-title">
+            <span style="color:${meta.accent}">${meta.name}${entry.equippedSlot ? " [Equipped]" : ""}</span>
+            ${this._qualityBadgeHtml(g)}
+            <span class="ws-tag">${g.durability}/${g.maxDurability}d</span>
+          </div>
+          <div class="ws-card-meta">Cost: ${rInfo.oreQty} ${oreName} + ${rInfo.xpLevelCost} XP Lv → +${rInfo.restoreAmt} Dur${rInfo.fixesDefect ? " + Fixes Defect → Standard!" : ""}</div>`;
+        lead.appendChild(info);
+        const acts = document.createElement("div");
+        acts.className = "ws-card-actions";
+        const btn = document.createElement("button");
+        btn.className = "px-btn primary";
+        btn.disabled = !can;
+        btn.textContent = rInfo.fixesDefect ? `Reforge & Repair` : `Repair`;
+        btn.addEventListener("click", () => { if (this.anvilRepairItem(g.uid)) this.renderForgeModal(); });
+        acts.appendChild(btn);
+        card.append(lead, acts);
+        body.appendChild(card);
+      }
+    }
+
+    const cHdr = document.createElement("div");
+    cHdr.className = "ws-card-meta";
+    cHdr.style.marginTop = "6px";
+    cHdr.innerHTML = `<b>COMBINE TWO MATCHING TOOLS (2 XP Lv)</b> — Merges Durability (+15% bonus) &amp; Upgrades Enchantments!`;
+    body.appendChild(cHdr);
+
+    let pairsFound = 0;
+    const seenPairs = new Set();
+    for (const pEntry of all) {
+      for (const sac of this.state.gearItems) {
+        if (!canCombineToolsOnAnvil(pEntry.item, sac)) continue;
+        const pairKey = [pEntry.item.uid, sac.uid].sort().join("|");
+        if (seenPairs.has(pairKey)) continue;
+        seenPairs.add(pairKey);
+        pairsFound++;
+        const meta = getGearMeta(pEntry.item.material, pEntry.item.shape);
+        const can = this.state.xpLevel >= 2;
+        const card = document.createElement("div");
+        card.className = `ws-card${can ? " ready" : ""}`;
+        const lead = document.createElement("div");
+        lead.className = "ws-card-lead";
+        lead.appendChild(this._makeGearIconEl(pEntry.item.material, pEntry.item.shape, pEntry.item.quality || "standard", pEntry.item.enchantments));
+        const info = document.createElement("div");
+        info.className = "ws-card-info";
+        info.innerHTML = `
+          <div class="ws-card-title"><span style="color:${meta.accent}">Combine 2× ${meta.name}</span><span class="ws-tag cyan">2 XP Lv</span></div>
+          <div class="ws-card-meta">${pEntry.equippedSlot ? "[Equipped] " : ""}${pEntry.item.durability}d + Stock ${sac.durability}d → Merges enchants &amp; keeps better quality!</div>`;
+        lead.appendChild(info);
+        const acts = document.createElement("div");
+        acts.className = "ws-card-actions";
+        const cBtn = document.createElement("button");
+        cBtn.className = "px-btn primary";
+        cBtn.disabled = !can;
+        cBtn.textContent = "Combine (-2 Lv)";
+        cBtn.addEventListener("click", () => { if (this.anvilCombineItems(pEntry.item.uid, sac.uid)) this.renderForgeModal(); });
+        acts.appendChild(cBtn);
+        card.append(lead, acts);
+        body.appendChild(card);
+      }
+    }
+    if (pairsFound === 0) {
+      const em = document.createElement("div");
+      em.className = "ws-empty";
+      em.textContent = "No duplicate matching gear pairs in Chest to combine yet.";
+      body.appendChild(em);
+    }
   }
 
   confirmAndLaunchForgeQueue() {
@@ -1941,6 +2333,7 @@ class KaelaForgeApp {
     document.getElementById("etab-books-cnt").textContent = String(this.state.books.length);
     document.getElementById("etab-table").classList.toggle("active", this.enchantTab === "table");
     document.getElementById("etab-books").classList.toggle("active", this.enchantTab === "books");
+    document.getElementById("etab-grindstone").classList.toggle("active", this.enchantTab === "grindstone");
 
     const body = document.getElementById("enchant-body");
     body.innerHTML = "";
@@ -1971,6 +2364,11 @@ class KaelaForgeApp {
     body.appendChild(topCard);
 
     const allGear = this._getAllEnchantableItems();
+
+    if (this.enchantTab === "grindstone") {
+      this._renderGrindstoneTab(body, allGear);
+      return;
+    }
 
     if (this.enchantTab === "table") {
       const unenchanted = allGear.filter((e) => (e.item.enchantments?.length || 0) === 0);
@@ -2104,14 +2502,19 @@ class KaelaForgeApp {
       const can = this.state.xpLevel >= selBook.applyXpCost;
       const card = document.createElement("div");
       card.className = `ws-card${can ? " ready" : ""}`;
-      card.innerHTML = `
-        <div class="ws-card-info">
-          <div class="ws-card-title">
-            <span style="color:${meta.accent}">${meta.name}${entry.equippedSlot ? " [Equipped]" : ""}</span>
-            ${ench ? `<span class="ws-tag" style="color:#d8a8ff">${ench}</span>` : ""}
-          </div>
-          <div class="ws-card-meta">${def.desc}</div>
-        </div>`;
+      const lead = document.createElement("div");
+      lead.className = "ws-card-lead";
+      lead.appendChild(this._makeGearIconEl(g.material, g.shape, g.quality || "standard", g.enchantments));
+      const info = document.createElement("div");
+      info.className = "ws-card-info";
+      info.innerHTML = `
+        <div class="ws-card-title">
+          <span style="color:${meta.accent}">${meta.name}${entry.equippedSlot ? " [Equipped]" : ""}</span>
+          ${this._qualityBadgeHtml(g)}
+          ${ench ? `<span class="ws-tag" style="color:#d8a8ff">${ench}</span>` : ""}
+        </div>
+        <div class="ws-card-meta">${def.desc}</div>`;
+      lead.appendChild(info);
       const acts = document.createElement("div");
       acts.className = "ws-card-actions";
       const apBtn = document.createElement("button");
@@ -2122,8 +2525,90 @@ class KaelaForgeApp {
         if (this.applyBookToGear(selBook.uid, g.uid)) this.renderEnchantModal();
       });
       acts.appendChild(apBtn);
-      card.appendChild(acts);
+      card.append(lead, acts);
       body.appendChild(card);
+    }
+  }
+
+  _renderGrindstoneTab(body, allGear) {
+    const brokenList = this.state.gearItems.filter((g) => g.quality === "broken");
+    const sHdr = document.createElement("div");
+    sHdr.className = "ws-card-meta";
+    sHdr.innerHTML = `<b>SALVAGE BROKEN SCRAP (${brokenList.length})</b> — Recover 1 raw ore + MC XP from broken gear!`;
+    body.appendChild(sHdr);
+
+    if (brokenList.length === 0) {
+      const em = document.createElement("div");
+      em.className = "ws-empty";
+      em.textContent = "No Broken Scrap in Chest — nice forging!";
+      body.appendChild(em);
+    } else {
+      for (const b of brokenList) {
+        const meta = getGearMeta(b.material, b.shape);
+        const salv = getGrindstoneSalvage(b);
+        const oreLabel = ORES[salv.oreId]?.short || salv.oreId;
+        const card = document.createElement("div");
+        card.className = "ws-card ready";
+        const lead = document.createElement("div");
+        lead.className = "ws-card-lead";
+        lead.appendChild(this._makeGearIconEl(b.material, b.shape, "broken", []));
+        const info = document.createElement("div");
+        info.className = "ws-card-info";
+        info.innerHTML = `
+          <div class="ws-card-title"><span style="color:${meta.accent}">${meta.name}</span><span class="ws-tag red">✗ BROKEN SCRAP</span></div>
+          <div class="ws-card-meta">Salvage recovers: <b style="color:var(--gold)">+${salv.oreQty} ${oreLabel}</b> &amp; <b style="color:#8cff84">+${salv.xp} XP</b></div>`;
+        lead.appendChild(info);
+        const acts = document.createElement("div");
+        acts.className = "ws-card-actions";
+        const sBtn = document.createElement("button");
+        sBtn.className = "px-btn primary";
+        sBtn.textContent = `Salvage (+1 ${oreLabel})`;
+        sBtn.addEventListener("click", () => { if (this.grindstoneSalvageBroken(b.uid)) this.renderEnchantModal(); });
+        acts.appendChild(sBtn);
+        card.append(lead, acts);
+        body.appendChild(card);
+      }
+    }
+
+    const enchanted = allGear.filter((e) => (e.item.enchantments?.length || 0) > 0);
+    const dHdr = document.createElement("div");
+    dHdr.className = "ws-card-meta";
+    dHdr.style.marginTop = "6px";
+    dHdr.innerHTML = `<b>DISENCHANT GEAR FOR MC XP (${enchanted.length})</b> — Strips enchantments so you can re-roll at the Table!`;
+    body.appendChild(dHdr);
+
+    if (enchanted.length === 0) {
+      const em = document.createElement("div");
+      em.className = "ws-empty";
+      em.textContent = "No enchanted gear currently owned.";
+      body.appendChild(em);
+    } else {
+      for (const entry of enchanted) {
+        const g = entry.item;
+        const meta = getGearMeta(g.material, g.shape);
+        const xpGain = getGrindstoneDisenchantXp(g);
+        const ench = formatEnchantList(g.enchantments);
+        const card = document.createElement("div");
+        card.className = "ws-card";
+        const lead = document.createElement("div");
+        lead.className = "ws-card-lead";
+        lead.appendChild(this._makeGearIconEl(g.material, g.shape, g.quality || "standard", g.enchantments));
+        const info = document.createElement("div");
+        info.className = "ws-card-info";
+        info.innerHTML = `
+          <div class="ws-card-title"><span style="color:${meta.accent}">${meta.name}${entry.equippedSlot ? " [Equipped]" : ""}</span><span class="ws-tag" style="color:#d8a8ff">${ench}</span></div>
+          <div class="ws-card-meta">Removes all enchantments and awards <b style="color:#8cff84">+${xpGain} MC XP</b>!</div>`;
+        lead.appendChild(info);
+        const acts = document.createElement("div");
+        acts.className = "ws-card-actions";
+        const gBtn = document.createElement("button");
+        gBtn.className = "px-btn active";
+        gBtn.textContent = `Disenchant (+${xpGain} XP)`;
+        gBtn.addEventListener("click", () => { if (this.grindstoneDisenchant(g.uid)) this.renderEnchantModal(); });
+        acts.appendChild(gBtn);
+        card.append(lead, acts);
+        body.appendChild(card);
+      }
     }
   }
 
@@ -2133,15 +2618,11 @@ class KaelaForgeApp {
     const compact = this.isCompactPortrait();
 
     const pBtn = document.getElementById("btn-practice");
-    pBtn.textContent = compact
-      ? `Prac:${this.settings.practiceMode ? "ON" : "OFF"}`
-      : `Practice: ${this.settings.practiceMode ? "ON" : "OFF"}`;
+    pBtn.textContent = `Prac:${this.settings.practiceMode ? "ON" : "OFF"}`;
     pBtn.classList.toggle("active", this.settings.practiceMode);
 
     const oBtn = document.getElementById("btn-onebtn");
-    oBtn.textContent = compact
-      ? (this.settings.oneButtonMode ? "1-Btn" : "2-Btn")
-      : (this.settings.oneButtonMode ? "1-Button (Space)" : "2-Button (Space+X)");
+    oBtn.textContent = this.settings.oneButtonMode ? "1-Btn" : "2-Btn";
     oBtn.classList.toggle("active", this.settings.oneButtonMode);
 
     const roomNav = document.getElementById("room-nav-desktop");
@@ -2152,7 +2633,7 @@ class KaelaForgeApp {
 
     const lBtn = document.getElementById("btn-ledger");
     lBtn.classList.toggle("hidden", this.mode !== "hub");
-    lBtn.textContent = `Orders (${this.state.orders.length}/8) & Market`;
+    lBtn.textContent = `Orders (${this.state.orders.length}/8)`;
 
     const wBtn = document.getElementById("btn-workshop");
     wBtn.textContent = compact ? "Hub" : "Workshop";
@@ -2162,14 +2643,14 @@ class KaelaForgeApp {
     sBtn.textContent = compact ? "Sprites" : "Sprites (V)";
 
     const hBtn = document.getElementById("btn-help");
-    hBtn.textContent = compact ? "?" : "How to Play";
+    hBtn.textContent = compact ? "?" : "Help";
 
     const resumeBtn = document.getElementById("pause-resume");
     if (resumeBtn) resumeBtn.textContent = compact ? "Resume" : "Resume (ESC)";
 
     const bestEl = document.getElementById("hud-best");
     const phase = getDayPhaseMeta(this.state.slotsUsed);
-    bestEl.textContent = `Day ${this.state.dayNumber} (${phase.label}) • ${this.getActionsLeft()}/${ACTIONS_PER_DAY} Act • ${this.state.coins}c • Lv ${this.state.xpLevel} XP`;
+    bestEl.textContent = `D${this.state.dayNumber} ${phase.label} • ${this.getActionsLeft()}/${ACTIONS_PER_DAY} Act • ${this.state.coins}c • Lv${this.state.xpLevel}`;
 
     document.getElementById("offset-slider").value = this.settings.offsetMs;
     document.getElementById("offset-val").textContent = `${this.settings.offsetMs >= 0 ? "+" : ""}${this.settings.offsetMs} ms`;
@@ -2245,6 +2726,12 @@ class KaelaForgeApp {
         row.textContent = "Your Pickaxe broke! Craft or buy a new Pickaxe (using Wooden Backup).";
         detailsEl.appendChild(row);
       }
+      if (summary.chippedOresLost > 0) {
+        const row = document.createElement("div");
+        row.className = "res-detail-row warn";
+        row.textContent = `⚠ Missed beats chipped/shattered ${summary.chippedOresLost} ore(s)!`;
+        detailsEl.appendChild(row);
+      }
       if (summary.blockedByTierCount > 0) {
         const row = document.createElement("div");
         row.className = "res-detail-row warn";
@@ -2253,25 +2740,37 @@ class KaelaForgeApp {
       }
     } else {
       titleEl.textContent = summary.isRush ? "2× RUSH FORGE COMPLETE!" : "FORGE SHIFT COMPLETE!";
-      statLabelEl.textContent = "Coins Earned";
-      document.getElementById("res-swords").textContent = `+${summary.totalCoinsEarned}c`;
+      statLabelEl.textContent = "Stored in Chest";
+      document.getElementById("res-swords").textContent = `${summary.forgedCount} / ${summary.targetCount} Intact`;
       const quip =
-        summary.rank === "S"
-          ? `MASTERWORK! +25% S-Rank Tip${summary.isRush ? " + 2× Rush Bonus" : ""}!`
-          : summary.rank === "A"
-          ? `Crisp clanks! (${summary.forgedCount}/${summary.targetCount} forged)`
-          : `Shift wrapped (${summary.forgedCount}/${summary.targetCount} forged).`;
+        summary.brokenCount === summary.targetCount
+          ? "Ouch! Gear shattered — salvage Broken Scrap at the Basement Grindstone!"
+          : summary.rank === "S"
+          ? "★ MASTERWORK! Hand to Pemaloe Courier in Orders to collect Coins & +8 Rep!"
+          : "Stored in Workshop Chest! Deliver matching gear via Pemaloe Courier for Coins!";
       document.getElementById("res-quip").textContent = quip;
 
       for (const out of summary.itemOutcomes || []) {
+        const q = out.quality || "standard";
         const row = document.createElement("div");
-        row.className = `res-detail-row ${out.success ? "ok" : "fail"}`;
-        const rightTxt = !out.success
-          ? `✗ WARPED (${out.itemAcc}%)`
-          : out.orderId
-          ? `✓ +${out.earnedCoins}c`
-          : `✓ TO STOCK`;
-        row.innerHTML = `<span style="color:${out.accent}">${out.name}</span><b>${rightTxt}</b>`;
+        row.className = `res-detail-row ${q === "broken" ? "fail" : q === "defective" ? "warn" : "ok"}`;
+        const leftWrap = document.createElement("span");
+        leftWrap.style.display = "inline-flex";
+        leftWrap.style.alignItems = "center";
+        leftWrap.style.gap = "6px";
+        leftWrap.appendChild(this._makeGearIconEl(out.material, out.shape, q, out.paidCost?.preservedEnchants || [], true));
+        const nameSpan = document.createElement("span");
+        nameSpan.style.color = out.accent;
+        nameSpan.textContent = out.name;
+        leftWrap.appendChild(nameSpan);
+
+        const rightB = document.createElement("b");
+        if (q === "broken") rightB.textContent = `✗ BROKEN SCRAP`;
+        else if (q === "defective") rightB.textContent = `⚠ DEFECT -${Math.round((out.defectPenalty || 0.25) * 100)}%`;
+        else if (q === "masterwork") rightB.textContent = `★ MASTERWORK`;
+        else rightB.textContent = `✓ STANDARD`;
+
+        row.append(leftWrap, rightB);
         detailsEl.appendChild(row);
       }
     }
@@ -2340,8 +2839,7 @@ class KaelaForgeApp {
           if (!btn) continue;
           const locked =
             (id === "door" && (tired || !this.wearingCoat)) ||
-            (id === "bed" && this.wearingCoat) ||
-            (id === "anvil" && tired);
+            (id === "bed" && this.wearingCoat);
           const cls = `mob-station-btn${activeId === id ? " active" : ""}${locked ? " locked" : ""}`;
           this._setClassCached(`st_${id}`, btn, cls);
         }
@@ -2479,10 +2977,11 @@ class KaelaForgeApp {
       this.renderMineModal();
     });
 
-    // Forge Queue Modal & Day-1 Double-Time Toggle
+    // Forge Queue Modal & Anvil Repair Tab + Day-1 Double-Time Toggle
     document.getElementById("forge-close").addEventListener("click", () => this.closeAllWorkshopModals());
     document.getElementById("ftab-orders").addEventListener("click", () => { this.forgePickerTab = "orders"; this.renderForgeModal(); });
     document.getElementById("ftab-free").addEventListener("click", () => { this.forgePickerTab = "free"; this.renderForgeModal(); });
+    document.getElementById("ftab-repair").addEventListener("click", () => { this.forgePickerTab = "repair"; this.renderForgeModal(); });
     document.getElementById("forge-dt-toggle").addEventListener("click", () => {
       if (this.draftForgeQueue.length > 4) return;
       this.forgeDoubleTime = !this.forgeDoubleTime;
@@ -2491,11 +2990,12 @@ class KaelaForgeApp {
     });
     document.getElementById("forge-start-btn").addEventListener("click", () => this.confirmAndLaunchForgeQueue());
 
-    // Backyard Kitchen & Basement Enchanting Modals
+    // Backyard Kitchen & Basement Enchanting/Grindstone Modals
     document.getElementById("kitchen-close").addEventListener("click", () => this.closeAllWorkshopModals());
     document.getElementById("enchant-close").addEventListener("click", () => this.closeAllWorkshopModals());
     document.getElementById("etab-table").addEventListener("click", () => { this.enchantTab = "table"; this.renderEnchantModal(); });
     document.getElementById("etab-books").addEventListener("click", () => { this.enchantTab = "books"; this.renderEnchantModal(); });
+    document.getElementById("etab-grindstone").addEventListener("click", () => { this.enchantTab = "grindstone"; this.renderEnchantModal(); });
 
     // Pause & Results Controls
     document.getElementById("pause-resume").addEventListener("click", () => {

@@ -1233,14 +1233,14 @@ def generate_all_v4_characters(out_dir: Path):
         ]
         meta[f"kaela_forge_quench_{suffix}"] = pack_strip(f_quench, out_dir / f"kaela_forge_quench_{suffix}.png")
 
-        # 12. Zoomed Forge Results Endings (6f: 0-1 S-Rank Masterwork, 2-3 Clear Cool Nod, 4-5 Fail Deadpan 'Get Some Help'!)
+        # 12. Zoomed Forge Results Endings (6f: 0-1 S-Rank Masterwork, 2-3 Clear Cool Nod, 4-5 Fail Deadpan — hands empty so the ACTUAL forged gear renders dynamically!)
         f_res = [
-            draw_forge_kaela_v4(coat=coat_mode, bob=0,  expr="happy",   glint=True,  sparkles=True, arm_r_pts=(-10, 14, -16, 16), arm_l_pts=(10, 14, 16, 16), banner_sword="master"),
-            draw_forge_kaela_v4(coat=coat_mode, bob=-2, expr="happy",   glint=False, sparkles=True, arm_r_pts=(-10, 13, -16, 15), arm_l_pts=(10, 13, 16, 15), banner_sword="master"),
-            draw_forge_kaela_v4(coat=coat_mode, bob=0,  expr="calm",    glint=True,  arm_r_pts=(-10, 14, -15, 17), arm_l_pts=(10, 14, 15, 17), banner_sword="clear"),
-            draw_forge_kaela_v4(coat=coat_mode, bob=1,  expr="calm",    arm_r_pts=(-10, 15, -15, 18), arm_l_pts=(10, 15, 15, 18), banner_sword="clear"),
-            draw_forge_kaela_v4(coat=coat_mode, bob=0,  expr="deadpan", soot=True,   arm_r_pts=(-10, 15, -15, 18), arm_l_pts=(10, 15, 15, 18), banner_sword="bent"),
-            draw_forge_kaela_v4(coat=coat_mode, bob=1,  expr="deadpan", soot=True,   arm_r_pts=(-10, 16, -15, 19), arm_l_pts=(10, 16, 15, 19), banner_sword="bent"),
+            draw_forge_kaela_v4(coat=coat_mode, bob=0,  expr="happy",   glint=True,  sparkles=True, arm_r_pts=(-10, 14, -16, 16), arm_l_pts=(10, 14, 16, 16), banner_sword=None),
+            draw_forge_kaela_v4(coat=coat_mode, bob=-2, expr="happy",   glint=False, sparkles=True, arm_r_pts=(-10, 13, -16, 15), arm_l_pts=(10, 13, 16, 15), banner_sword=None),
+            draw_forge_kaela_v4(coat=coat_mode, bob=0,  expr="calm",    glint=True,  arm_r_pts=(-10, 14, -15, 17), arm_l_pts=(10, 14, 15, 17), banner_sword=None),
+            draw_forge_kaela_v4(coat=coat_mode, bob=1,  expr="calm",    arm_r_pts=(-10, 15, -15, 18), arm_l_pts=(10, 15, 15, 18), banner_sword=None),
+            draw_forge_kaela_v4(coat=coat_mode, bob=0,  expr="deadpan", soot=True,   arm_r_pts=(-10, 15, -15, 18), arm_l_pts=(10, 15, 15, 18), banner_sword=None),
+            draw_forge_kaela_v4(coat=coat_mode, bob=1,  expr="deadpan", soot=True,   arm_r_pts=(-10, 16, -15, 19), arm_l_pts=(10, 16, 15, 19), banner_sword=None),
         ]
         meta[f"kaela_forge_results_{suffix}"] = pack_strip(f_res, out_dir / f"kaela_forge_results_{suffix}.png")
 
